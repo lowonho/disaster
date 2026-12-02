@@ -1,5 +1,72 @@
 {
   "tool": "Built-in ImageGen",
+  "apartment_403_phone": {
+    "file": "tutorial-403/phone.webp",
+    "reference": "tutorial-403/dinner.webp",
+    "prompt": "Edit this Korean apartment supper still into the next shot of the same photorealistic 16:9 first-person narrative game. The seated player has lowered their eyes to a smartphone lying face up, slightly left of centre on the same wooden dining table. Its bright screen shows a small tabby cat reaching one paw toward a cardboard box as on a short everyday video, without any readable words, UI overlays, logos or notifications. Keep some of the same blue floral dumpling plate with a bitten mandu, the checked placemat and metal chopsticks to the right. Frame the tabletop from a natural downward diagonal first-person angle, close enough for the phone to read at mobile size. Keep the stove, kitchen and entryway entirely out of frame above the top edge, so the shot itself cannot reveal what is happening there. Evening honey-coloured indoor light of the original. A quiet ordinary moment, one full-bleed horizontal still with no people, no hands, no smoke or flames on screen, no typography."
+  },
+  "apartment_403_entry_haze": {
+    "file": "tutorial-403/entry-haze.webp",
+    "reference": "tutorial-403/hood-fire.webp",
+    "prompt": "Edit the supplied 16:9 game still in place. Preserve the Korean apartment, camera, light, frying-pan fire, furniture and front door exactly. Add only a patchy tendril of grey smoke from the hood drifting through the upper entrance recess and briefly veiling the dark front-door handle. Leave the near wooden floor and the near edge of the tiled threshold clear. The doorway should feel intermittently obscured, not engulfed. Single photorealistic frame, no people, text or UI."
+  },
+  "apartment_403_contained": {
+    "file": "tutorial-403/pan-controlled.webp",
+    "reference": "tutorial-403/living-room.webp",
+    "prompt": "Edit target: same camera and architecture as reference photograph, sitting/standing on the living room side of Korean apartment 403. This 16:9 static first-person game scene shows the moments after a small pan fire has been successfully controlled with a wet-chemical kitchen fire extinguisher. The same pan on the left induction hob is completely free of flame. A clearly visible thin pale, uneven soapy film covers the surface inside the black pan, a little pale residue on the pan rim and a few splashes beside it, a fading wisp of gray vapour above it. A used compact silver kitchen extinguisher with dark hose rests low in the near foreground at the far left beside the dining chair, no readable lettering. The lighting, cabinetry, dishes, dumpling plate, front door and clear exit path on the right remain those of the reference. No person, no visible flame, no room damage, no foam carpet, no new corridor, no text or interface. High fidelity cinematic photorealism, full bleed landscape intended for 1920x1080."
+  },
+  "apartment_403_refuge": {
+    "file": "tutorial-403/refuge-smoke.webp",
+    "reference": "fire-home/refuge.webp",
+    "prompt": "Edit target: preserve the photographed small Korean apartment balcony emergency refuge in this image: closed rectangular grey steel fire door with closer and handle on right half, small closed metal window on left looking at other Korean apartment blocks at blue dusk, grey tile and concrete walls. Widen the vertical field of the shot to a full cinematic 16:9 static first-person still matching a realistic narrative game. A turn has passed: make a thin, visibly distinct low ribbon of pale gray smoke seeping inward through the bottom edge of the CLOSED door, curling just above the tiles. A loosely folded dark navy everyday jacket on the survivor's knees is slightly visible at the bottom foreground, no person, hands or face shown. A faint reflection of emergency vehicle light below in the glass; external neighbourhood remains quiet, no visible vehicles required. Natural realistic material and lighting; the rest of the small room still has sufficiently clear air that the window, the door and the smoke can all be seen. No flames inside the refuge, no words, no icons, no labels, no UI, no watermark. 16:9 landscape, 1920x1080 intended."
+  },
+  "apartment_403_blocked": {
+    "file": "tutorial-403/entry-smoke.webp",
+    "reference": "tutorial-403/hood-fire.webp",
+    "prompt": "Edit target: the supplied static shot of Korean apartment 403, first-person turn-based survival game, 16:9 photorealism. Keep the exact room, table, apartment front door just right of the refrigerator, side door at far right, light fixture, camera position, materials, and furniture. Change only the danger: dense dark gray smoke has rolled from the kitchen into the entryway, descending so heavily at the closed front door that the door handle and shoes there have vanished from view. Distinct orange flame tips visibly lick the cabinets above the existing pan on LEFT and a dull firelight glows through the smoke. Foreground table and near floor on living-room side still visible. Realistic backlit smoke under an apartment ceiling, not an explosion; no new fire source in the doorway. Readable visual distinction from the supplied shot where the front door is clear. Full-bleed still, no people, no UI, no text, no labels, no graphic overlays."
+  },
+  "apartment_403_supper": {
+    "reference": "tutorial-403/room-quiet.webp",
+    "shared_prompt": "Edit/reframe the supplied photograph of 403호, the Korean apartment, matching this 16:9 first-person still game, its exact objects, ordinary warmth and lived-in materials. Same time, a quiet supper. Photorealistic, full bleed. No smoke, no fire, no ominous atmosphere, no overlay, captions, branding, human face or hands.",
+    "variants": [
+      {
+        "file": "tutorial-403/dinner.webp",
+        "prompt": "Move the seated camera down towards the dining table. The blue-floral-rimmed white ceramic plate on the cream gingham mat, at lower right/middle of the image, holds a small serving of Korean pan-fried mandu dumplings, golden and crispy, one neatly bitten to show the filling. Ordinary Korean stainless steel chopsticks set on the right, matching the spoon. The warm wood table and food are the clear focal point, shot from the diner’s natural eye view. The home kitchen is soft, distant and unremarkable at the very top edge, with NO visible burner indicator or clue. The left side of the frame is fairly quiet for titles. Personal casual evening meal, not food advertising. Landscape 16:9."
+      },
+      {
+        "file": "tutorial-403/hob-on.webp",
+        "prompt": "Move the camera gently close to the actual black glass electric induction cooktop on the LEFT counter. First-person natural standing view tilted slightly down. A single small black frying pan with a thin, still film of oil and just two golden crumbs, handle angled right. The same speckled counter and tiled backsplash. The one readable detail on the glass at front center-right is a small red seven-segment power level digit 6 indicating that the induction is still on; understated unlit touch controls nearby. The whole cooking zone is black, no red-hot rings, no coils, no flame, no smoke, no steam, no people. Quiet kitchen insert shot in 16:9."
+      }
+    ]
+  },
+  "apartment_403_second_turn": {
+    "reference": "tutorial-403/living-room.webp",
+    "shared_prompt": "Edit target: the supplied exact Korean family apartment photo. A continuous sequence in the same 16:9 static video game shot. Absolutely preserve the composition from the dining chair, orientation of the black pan on the far left, induction stove, cabinetry, refrigerator, door on the right and shoes. Same evening exposure, warm overhead lamps, proportions and photorealistic look. No people, lettering, UI or border. Keep floor and path to the right-hand door fully visible, no smoke across the bottom of the frame.",
+    "variants": [
+      {
+        "file": "tutorial-403/ceiling-smoke.webp",
+        "prompt": "Show a clearly visible horizontal ribbon of medium grey smoke climbing up on the left, then spreading ALONG the upper cabinets to the square ceiling light in the center, veiling the cupboard handles. The front door and its approach are clear. The pan is partly masked by smoke and its flame is NOT visible. No fire outside the pan, no color cast."
+      },
+      {
+        "file": "tutorial-403/hood-fire.webp",
+        "prompt": "The pan fire at the far left has now reached the bottom rim of the range hood immediately above: produce recognizable separate orange flame tips licking the UNDERSIDE of the black metal hood, with a localized taller flame rising from the pan and some smoke over the cooking station. A small but unmistakable localized escalation at left, NOT a room or whole-wall fire. Right side of room and route to door clear."
+      }
+    ]
+  },
+  "apartment_403_perception": {
+    "reference": "tutorial-403/living-room.webp",
+    "shared_prompt": "Edit target: supplied still of a realistic Korean apartment, exact same viewpoint from dining table and 16:9 framing. This will cross-cut with the original without a camera move. Photographic game background. Preserve all cabinets, hob pan and handle, chairs, dumplings on plate, entryway, door position, colors, exposure and warm light. Only change particles, flame and their reflections in and above the frying pan on the left. Full-bleed image, without typography, graphics or people.",
+    "variants": [
+      {
+        "file": "tutorial-403/room-quiet.webp",
+        "prompt": "Remove every visible flame, orange reflection, ember and absolutely all visible smoke and steam. The cooked bits in the pan are dark and ordinary, the air clear. We can smell something but nothing is visibly burning."
+      },
+      {
+        "file": "tutorial-403/room-smoke.webp",
+        "prompt": "Remove all visible flames, orange glow, reflected flame and embers. A distinct but thin pale grey ribbon of SMOKE is hanging above the left-hand pan and below the range hood, no flame anywhere. The air in the rest of room and at the door is clear."
+      }
+    ]
+  },
   "prompt_format": "shared_prompt + map_prompt",
   "cell_order": [
     "start.png",

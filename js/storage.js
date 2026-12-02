@@ -2,6 +2,7 @@
   "use strict";
   const prefs = "disaster-escape.v1.";
   const current = "disaster-escape.v6.run.";
+  const tutorialSlot = "disaster-escape.tutorial.403";
   const venueSlots = [current, "disaster-escape.v5.run.", "disaster-escape.v4.run."];
   const previous = ["disaster-escape.v3.run.", "disaster-escape.v2.run.", "disaster-escape.v1.run."];
   const maps = globalThis.DisasterMaps;
@@ -78,7 +79,7 @@
     if (location.protocol !== "file:" || !location.hash.startsWith("#resume=")) return;
     try {
       const data = JSON.parse(decodeURIComponent(location.hash.slice(8)));
-      const ids = Object.keys(globalThis.DisasterScenarios);
+      const ids = Object.keys(globalThis.DisasterScenarios || {});
       for (const id of ids) {
         const candidates = data.journals?.[id];
         if (!Array.isArray(candidates)) continue;
@@ -95,23 +96,42 @@
     } catch { /* An incomplete fragment never replaces a local journal. */ }
     try { history.replaceState(null, "", location.href.split("#")[0]); } catch { /* File history may be read-only. */ }
   }
-  function sync(refreshRun, refreshPreferences) {
+  function onStorageChange(notify) {
     window.addEventListener("storage", event => {
       if (event.key === null) unsaved.clear();
       else unsaved.delete(event.key);
-      if (event.key === prefs + "sound" || event.key === prefs + "diceMotion" || event.key === null) refreshPreferences();
+      notify(event.key);
+    });
+  }
+  function sync(refreshRun, refreshPreferences) {
+    onStorageChange(key => {
+      if (key === prefs + "sound" || key === prefs + "diceMotion" || key === null) refreshPreferences();
       for (const id of Object.keys(globalThis.DisasterScenarios)) {
         for (const venue of Object.keys(maps.venues)) {
           const slot = id + "." + venue;
-          if (event.key !== null && !venueSlots.some(prefix => event.key === prefix + slot) && !(venue === "work" && previous.some(prefix => prefix + id === event.key))) continue;
+          if (key !== null && !venueSlots.some(prefix => key === prefix + slot) && !(venue === "work" && previous.some(prefix => prefix + id === key))) continue;
           refreshRun(id, venue);
         }
       }
     });
   }
+  function readTutorial() {
+    return globalThis.Apartment403.restore(read(tutorialSlot));
+  }
+  function saveTutorial(run) {
+    const record = globalThis.Apartment403.restore(run);
+    if (record) write(tutorialSlot, record);
+  }
+  function syncTutorial(refreshRun, refreshPreferences) {
+    onStorageChange(key => {
+      if (key === tutorialSlot || key === null) refreshRun();
+      if (key === prefs + "sound" || key === null) refreshPreferences();
+    });
+  }
   importLocalEntry();
   globalThis.DisasterStorage = {
     find, list, save, revision, sync, venueFor, settingsFor, setSettings, displaySettings,
+    readTutorial, saveTutorial, syncTutorial,
     readPref: key => read(prefs + key), writePref: (key, value) => write(prefs + key, value),
     canSave: () => unsaved.size === 0
   };
