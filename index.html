@@ -66,12 +66,12 @@
     <div class="check-body">
       <div class="wheel-frame" aria-hidden="true">
         <div class="wheel-track"><div class="wheel" id="wheel"></div></div><span class="wheel-pointer"></span>
-        <div class="wheel-hub"><span id="roll-number">···</span><small>/ 100</small></div>
+        <div class="wheel-hub"><span id="wheel-verdict"></span></div>
       </div>
-      <ul class="wheel-key" id="wheel-key" aria-label="판정 가능한 결과와 확률"></ul>
+      <ul class="wheel-key" id="wheel-key" aria-label="가능한 판정 결과"></ul>
     </div>
     <div class="check-result" role="status" aria-live="polite" aria-atomic="true">
-      <strong id="result-label"></strong><span class="result-weight" id="result-weight" hidden></span>
+      <span class="sr-only" id="spoken-verdict"></span><strong id="result-label"></strong>
       <p id="result-description"></p>
     </div>
     <div class="check-controls">

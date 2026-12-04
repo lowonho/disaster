@@ -16,8 +16,7 @@
   const pointer = check.querySelector(".wheel-pointer");
   const pegCount = 10;
   const pegSpacing = 360 / pegCount;
-  const slices = ["#dfb56e", "#75a89a", "#8c96ae"];
-  const riskColor = { cutOff: "#c97a66", overcome: "#c97a66", growing: "#c97a66", hood: "#c97a66" };
+  const verdictColors = { 성공: "#82b5a1", 실패: "#d28c78" };
   const newGame = byId("new-game");
   const resume = byId("continue-game");
   const dialog = byId("game-dialog");
@@ -100,7 +99,7 @@
 
   function refreshTitle() {
     const saved = storage.readTutorial();
-    const inRoom = saved && (saved.review || !episode.view(saved).finished);
+    const inRoom = saved && (saved.pending || saved.review || !episode.view(saved).finished);
     const currentPlay = inRoom && saved.version === episode.version;
     newGame.querySelector("span").textContent = saved ? "새로 시작" : "튜토리얼 시작";
     newGame.className = currentPlay ? "secondary-button" : "primary-button";
@@ -124,8 +123,8 @@
     list.replaceChildren();
     for (const entry of log) {
       const li = document.createElement("li"), outcome = document.createElement("strong");
-      outcome.textContent = entry.revealedLabel + " (" + entry.result.weight + "%)";
-      li.append(entry.turn + "턴 · " + entry.title, document.createElement("br"), outcome, " · " + entry.roll + "/100");
+      outcome.textContent = entry.result.verdict + " · " + entry.revealedLabel;
+      li.append(entry.turn + "턴 · " + entry.title, document.createElement("br"), outcome);
       list.append(li);
     }
   }
@@ -144,6 +143,8 @@
     byId("ending").hidden = !state.finished;
     byId("completion").textContent = state.endingTitle;
     buttons.classList.toggle("table-choices", state.choices.includes("phone"));
+    buttons.classList.toggle("refuge-choices", state.version >= 9 && (state.response === "refuge" || state.response === "delayed"));
+    buttons.classList.toggle("outside-choices", state.version >= 9 && state.response === "escaped");
     buttons.replaceChildren();
     if (!run.review) for (const key of state.choices) {
       const action = episode.actions[key];
@@ -157,16 +158,8 @@
       button.dataset.action = key;
       if (key === "leave") button.id = "leave-home";
       const label = document.createElement("strong"), cost = document.createElement("small");
-      label.textContent = action.label;
-      const chances = state.chances[key];
-      const costText = action.cost + "턴";
-      cost.textContent = chances.length ? chances[0].label + " " + chances[0].weight + "% · " + costText : costText;
-      if (key === "lookUp" || key === "kitchen") cost.textContent = costText;
-      if (key === "recall") cost.textContent = "기억 판정";
-      if (chances.length && key !== "lookUp" && key !== "kitchen") {
-        button.title = chances.map(option => option.label + " " + option.weight + "%").join(" / ");
-        button.setAttribute("aria-label", action.label + ", " + costText + ". " + button.title);
-      }
+      label.textContent = episode.actionLabel(key, state);
+      cost.textContent = key === "recall" ? "기억 판정" : action.cost + "턴";
       button.append(art.icon(action.icon), label, cost);
       buttons.append(button);
     }
@@ -202,11 +195,6 @@
       const peg = document.createElement("span");
       peg.className = "wheel-peg";
       peg.style.transform = rotate(i * pegSpacing);
-      if (i % 2 === 0) {
-        const number = document.createElement("b");
-        number.textContent = String(i === 0 ? 100 : i * 10);
-        peg.append(number);
-      }
       marks.append(peg);
     }
     wheel.append(marks);
@@ -259,13 +247,16 @@
     byId("check-title").textContent = entry.title;
     const legend = byId("wheel-key");
     legend.replaceChildren();
-    const sectors = entry.options.map((option, index) => {
-      const li = document.createElement("li"), chance = document.createElement("b");
-      const color = riskColor[option.key] || slices[index];
-      chance.textContent = option.weight + "%";
-      li.style.setProperty("--slice", color);
-      li.append(option.label, chance);
-      legend.append(li);
+    const verdictItems = new Map();
+    const sectors = entry.options.map(option => {
+      const color = verdictColors[option.verdict];
+      if (!verdictItems.has(option.verdict)) {
+        const item = document.createElement("li");
+        item.textContent = option.verdict;
+        item.style.setProperty("--slice", color);
+        legend.append(item);
+        verdictItems.set(option.verdict, item);
+      }
       return color + " " + (option.end - option.weight) + "% " + option.end + "%";
     });
     wheel.style.background = "conic-gradient(" + sectors.join(", ") + ")";
@@ -278,8 +269,8 @@
     next.hidden = preparing;
     next.disabled = true;
     next.dataset.action = "";
-    byId("result-weight").hidden = true;
-    byId("roll-number").textContent = preparing ? "준비" : "···";
+    byId("spoken-verdict").textContent = "";
+    byId("wheel-verdict").textContent = preparing ? "준비" : "···";
     byId("result-label").textContent = preparing ? "" : "판정 중…";
     byId("result-description").textContent = preparing ? entry.hint : "";
     if (!check.open) check.showModal();
@@ -294,6 +285,7 @@
     if (entry.action === "recall" && state.meal === "remembered") nextAction = "switchOff";
     if (entry.action === "checkEntry" && state.response === "entryOpen") nextAction = "leave";
     if (nextAction) nextLabel = episode.actions[nextAction].label;
+    if (entry.action === "cabinet" && state.scene === "extinguisher") nextLabel = "소화기를 들고 주방을 본다";
     if (state.automatic === "notice") nextLabel = "주방 쪽을 돌아본다";
     if (state.automatic === "spread") nextLabel = "고개를 들어 주방을 본다";
     if (state.response === "blocked") nextLabel = state.version >= 6 ? "대피공간 쪽을 본다" : "현관에서 물러난다";
@@ -305,12 +297,11 @@
       wheel.style.transform = rotate(stop);
       drawScene(state);
       check.dataset.phase = "result";
-      byId("roll-number").textContent = entry.roll;
+      byId("wheel-verdict").textContent = entry.result.verdict;
+      byId("spoken-verdict").textContent = entry.result.verdict + ". ";
       byId("result-label").textContent = entry.revealedLabel;
-      byId("result-weight").textContent = entry.result.weight + "%";
-      byId("result-weight").hidden = false;
       byId("result-description").textContent = entry.description;
-      legend.children[entry.options.findIndex(option => option.key === entry.result.key)].classList.add("selected");
+      verdictItems.get(entry.result.verdict).setAttribute("aria-current", "true");
       next.querySelector("span").textContent = nextLabel;
       next.dataset.action = nextAction;
       next.disabled = false;

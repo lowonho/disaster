@@ -30,6 +30,23 @@ function opening(alarm, notice) {
   return run;
 }
 
+test("성패는 행동의 목표로 정하고, 같은 성패 안에서도 발견한 단서와 물건은 구분한다", () => {
+  const start = episode.begin("fire");
+  roll(start, "alarm", 100);
+  for (const [number, key, verdict] of [[30, "fire", "성공"], [31, "smoke", "실패"], [76, "smell", "실패"]]) {
+    const run = episode.restore(start);
+    const { result } = roll(run, "notice", number);
+    assert.deepEqual([result.key, result.verdict], [key, verdict]);
+    assert.equal(last(files.decode(files.encode(run)).run).result.verdict, verdict);
+  }
+
+  roll(start, "notice", 1);
+  for (const [number, key, verdict] of [[60, "k", "성공"], [61, "general", "실패"], [86, "empty", "실패"]]) {
+    const { result } = roll(episode.restore(start), "cabinet", number);
+    assert.deepEqual([result.key, result.verdict], [key, verdict]);
+  }
+});
+
 test("이전 세이브 · 첫 장면의 경보와 화재 발견은 각각 굴리며 읽는 동안은 0턴이다", () => {
   const run = oldRun();
   assert.equal(episode.view(run).scene, "quiet");
@@ -371,7 +388,7 @@ test("아무 생각 없음은 정보의 부재다. 즉시 또는 다음 냄새 �
     assert.ok(episode.act(run, "kitchen", never));
     assert.equal(episode.view(run).scene, "hob");
     assert.match(episode.view(run).description, /화력 표시/);
-    assert.deepEqual(episode.view(run).choices, ["switchOff"]);
+    assert.deepEqual(episode.view(run).choices, ["switchOff", "watchPan"]);
     const saved = files.decode(files.encode(run)).run;
     assert.ok(episode.act(saved, "switchOff", never));
     assert.equal(episode.view(saved).meal, "peaceful");
@@ -471,18 +488,21 @@ test("돌리기 전에는 추첨·턴 소비가 없고, 저장·취소·재개·
 test("팬의 불을 보고 K급 소화기로 잡으면 독립적인 초기 진화 결말이고 확산 후에는 소화를 재시도할 수 없다", () => {
   const base = episode.begin("fire");
   roll(base, "alarm", 1); roll(base, "notice", 1); roll(base, "cabinet", 60);
-  assert.equal(episode.view(base).automatic, "spread");
+  assert.equal(episode.view(base).automatic, null);
+  assert.equal(episode.view(base).scene, "extinguisher");
   const early = episode.restore(base);
-  roll(early, "spread", 55);
   assert.deepEqual(episode.view(early).choices, ["control", "leave"]);
+  assert.equal(episode.prepare(early, "spread"), false);
   roll(early, "control", 65);
-  assert.equal(episode.view(early).response, "contained");
+  assert.equal(episode.view(early).response, "panSaved");
   assert.equal(episode.view(early).scene, "contained");
-  assert.deepEqual(episode.view(early).choices, ["report"]);
-  assert.ok(episode.act(early, "report", never));
+  assert.deepEqual(episode.view(early).choices, []);
+  assert.equal(episode.view(early).finished, true);
+  assert.match(episode.view(early).description, /엄마/);
   assert.equal(episode.view(early).endingTitle, "초기 진화");
   const expanded = episode.restore(base);
-  roll(expanded, "spread", 91);
+  assert.ok(episode.elapse(expanded, 4 * episode.clockInterval));
+  assert.equal(episode.prepare(expanded, "control"), false);
   assert.deepEqual(episode.view(expanded).choices, ["checkEntry", "shelter"]);
   assert.equal(episode.view(expanded).chances.checkEntry[0].weight, 30);
   const retreat = episode.restore(expanded);
@@ -500,6 +520,75 @@ function rollCopy(base, action, n) {
   roll(run, action, n);
   return run;
 }
+
+test("식탁에서 연기만 보고 주방용 소화기를 먼저 찾으면, 불꽃을 확인한 뒤 직접 진화하거나 대피한다", () => {
+  const run = episode.begin();
+  roll(run, "recall", 51);
+  assert.ok(episode.act(run, "eat", never));
+  assert.ok(episode.act(run, "eat", never));
+  roll(run, "alarm", 100);
+  roll(run, "notice", 60);
+  roll(run, "cabinet", 60);
+  assert.deepEqual(episode.view(run).choices, ["inspect", "leave"]);
+  assert.equal(episode.view(run).scene, "smoke");
+  assert.equal(episode.prepare(run, "control"), false);
+  roll(run, "inspect", 1);
+  assert.deepEqual(episode.view(run).choices, ["control", "leave"]);
+  assert.ok(episode.prepare(run, "control"));
+  const saved = files.decode(files.encode(run)).run;
+  assert.equal(saved.pending, "control");
+  assert.equal(episode.elapse(saved, 3 * episode.clockInterval), false);
+  assert.ok(episode.cancelCheck(saved));
+  assert.ok(episode.act(saved, "leave", never));
+  assert.equal(episode.view(saved).endingTitle, "세대 밖 대피");
+  roll(run, "control", 1);
+  assert.equal(episode.act(run, "report", never), false);
+  assert.equal(episode.view(run).endingTitle, "초기 진화");
+});
+
+test("부적합한 소화기를 찾아도 초기에는 뚜껑을 쓸 수 있다. 후드까지 번지거나 분사가 끝나면 물러난다", () => {
+  const run = episode.begin("fire");
+  roll(run, "alarm", 1); roll(run, "notice", 1);
+  for (const number of [61, 100]) {
+    const search = rollCopy(run, "cabinet", number);
+    assert.equal(last(search).result.verdict, "실패");
+    assert.deepEqual(episode.view(search).choices, ["coverPan", "leave"]);
+    assert.equal(episode.prepare(search, "control"), false);
+  }
+  const ready = rollCopy(run, "cabinet", 1);
+  roll(ready, "control", 66);
+  assert.equal(last(ready).result.key, "smaller");
+  assert.deepEqual(episode.view(ready).choices, ["leave"]);
+  assert.equal(episode.prepare(ready, "control"), false);
+  assert.ok(episode.elapse(run, 2 * episode.clockInterval));
+  const foundLate = roll(run, "cabinet", 1);
+  assert.match(foundLate.description, /K급.*후드.*현관/);
+  assert.equal(episode.view(run).scene, "hood");
+  assert.deepEqual(episode.view(run).choices, ["leave"]);
+  assert.equal(episode.prepare(run, "control"), false);
+});
+
+test("이전 403호 세이브의 미추첨 확산은 소화기 선택으로 돌아오고 이미 굴린 확산과 장비는 보존한다", () => {
+  const old = { ...episode.begin("fire"), version: 7, clockMs: 2500 };
+  roll(old, "alarm", 1); roll(old, "notice", 1);
+  const ordinary = structuredClone(old);
+  roll(ordinary, "cabinet", 61);
+  const savedABC = files.decode(files.encode(ordinary)).run;
+  assert.equal(last(savedABC).result.verdict, "성공");
+  assert.equal(episode.view(savedABC).gear, "general");
+  roll(old, "cabinet", 1);
+  assert.ok(episode.prepare(old, "spread"));
+  const restored = files.decode(files.encode(old)).run;
+  assert.equal(restored.version, episode.version);
+  assert.deepEqual(restored.steps, old.steps);
+  assert.equal(restored.clockMs, 2500);
+  assert.equal(restored.pending, undefined);
+  assert.deepEqual(episode.view(restored).choices, ["control", "leave"]);
+  roll(old, "spread", 100);
+  const savedSpread = files.decode(files.encode(old)).run;
+  assert.deepEqual(savedSpread, old);
+  assert.equal(episode.view(savedSpread).scene, "entryHaze");
+});
 
 test("현관까지 보이면 초반, 조사 뒤, 천장에 연기가 번진 뒤에도 한 번에 나간다", () => {
   function leaveWithoutRoll(base) {
@@ -525,9 +614,12 @@ test("현관까지 보이면 초반, 조사 뒤, 천장에 연기가 번진 뒤�
       const noticed = rollCopy(run, "notice", sight);
       leaveWithoutRoll(noticed);
       roll(noticed, "cabinet", 1);
-      for (const spread of [1, 90]) leaveWithoutRoll(rollCopy(noticed, "spread", spread));
+      leaveWithoutRoll(noticed);
     }
   }
+  const ceilingSmoke = episode.begin("fire");
+  roll(ceilingSmoke, "alarm", 100); roll(ceilingSmoke, "notice", 65); roll(ceilingSmoke, "inspect", 1);
+  leaveWithoutRoll(rollCopy(ceilingSmoke, "spread", 90));
   const run = episode.begin();
   roll(run, "recall", 100);
   assert.ok(episode.act(run, "eat", never));
@@ -541,10 +633,9 @@ test("현관 손잡이가 가려진 동안만 길을 확인한다. 보이면 다
   roll(run, "alarm", 100);
   roll(run, "notice", 1);
   roll(run, "cabinet", 1);
-  const growing = rollCopy(run, "spread", 1);
-  roll(growing, "control", 100);
+  const growing = rollCopy(run, "control", 100);
   assert.deepEqual(episode.view(growing).choices, ["checkEntry", "shelter"]);
-  roll(run, "spread", 100);
+  assert.ok(episode.elapse(run, 4 * episode.clockInterval));
   assert.equal(episode.view(run).scene, "entryHaze");
   assert.equal(episode.act(run, "leave", never), false);
   assert.deepEqual(episode.view(run).chances.checkEntry.map(o=>o.weight), [30, 70]);
@@ -560,7 +651,7 @@ test("현관 손잡이가 가려진 동안만 길을 확인한다. 보이면 다
   assert.deepEqual(episode.view(run).choices, ["shelter"]);
   assert.equal(episode.act(run, "leave", never), false);
   assert.equal(episode.prepare(run, "checkEntry"), false);
-  assert.ok(episode.act(run, "shelter", never)); assert.ok(episode.act(run, "call119", never));
+  assert.ok(episode.act(run, "shelter", never)); roll(run, "call119", 1);
   for (const signal of [false, true]) {
     const waiting = episode.restore(run);
     if (signal) assert.ok(episode.act(waiting, "signal", never));
@@ -610,10 +701,11 @@ test("두 시작점에서 모든 결과를 따라가면 5개 결말이 열리고
     assert.deepEqual(files.decode(files.encode(run)).run, run);
     if (state.finished) {
       endings.add(state.endingTitle);
-      assert.deepEqual(state.choices, []);
-      return;
+      if (!state.choices.length) return;
+      assert.equal(state.response, "escaped");
+      assert.ok(state.choices.every(key => key === "call119" || key === "text119"));
     }
-    assert.ok(state.choices.length && run.steps.length < 16);
+    assert.ok(state.choices.length && run.steps.length < 24);
     for (const key of state.choices) {
       const next = episode.restore(run), options = state.chances[key];
       if (!options.length) {
@@ -749,14 +841,14 @@ test("켜진 팬을 지켜보면 발화하고, 같은 턴과 소화기를 가진
   roll(watching, "recall", 100);
   assert.ok(episode.act(watching, "kitchen", never));
   assert.ok(episode.elapse(watching, 2 * episode.clockInterval));
-  assert.equal(episode.view(watching).automatic, "alarm");
-  roll(watching, "alarm", 100);
-  assert.equal(episode.view(watching).scene, "fire");
+  assert.equal(episode.view(watching).automatic, null);
+  assert.equal(episode.view(watching).scene, "panLid");
+  assert.deepEqual(episode.view(watching).choices, ["coverPan", "cabinet", "leave"]);
   assert.match(episode.view(watching).description, /불꽃/);
   assert.equal(episode.act(watching, "switchOff", never), false);
 
   const early = episode.begin("fire");
-  for (const action of ["alarm", "notice", "cabinet", "spread"]) roll(early, action, 1);
+  for (const action of ["alarm", "notice", "cabinet"]) roll(early, action, 1);
   const late = episode.restore(early);
   assert.equal(episode.view(early).chances.control[0].weight, 65);
   assert.ok(episode.elapse(late, episode.clockInterval));
@@ -765,4 +857,94 @@ test("켜진 팬을 지켜보면 발화하고, 같은 턴과 소화기를 가진
   assert.ok(episode.elapse(late, episode.clockInterval));
   assert.equal(episode.view(late).response, "hoodVisible");
   assert.deepEqual(episode.view(late).choices, ["leave"]);
+});
+
+test("식탁에서 주방으로 간 뒤 눈앞에서 발화하면 바로 덮거나 소화기를 찾거나 나갈 수 있다", () => {
+  const run = episode.begin();
+  roll(run, "recall", 100);
+  assert.ok(episode.act(run, "kitchen", never));
+  assert.ok(episode.act(run, "watchPan", never));
+  assert.match(episode.view(run).description, /연기가 한 줄/);
+  assert.ok(episode.act(run, "watchPan", never));
+  const earliest = episode.view(run);
+  assert.match(earliest.description, /불꽃.*뚜껑.*문턱/);
+  assert.deepEqual(earliest.choices, ["coverPan", "cabinet", "leave"]);
+  assert.ok(episode.prepare(run, "coverPan"));
+  const pending = files.decode(files.encode(run)).run;
+  assert.equal(episode.elapse(pending, episode.clockInterval), false);
+  assert.ok(episode.cancelCheck(pending));
+  const success = rollCopy(pending, "coverPan", 1);
+  assert.equal(episode.view(success).endingTitle, "초기 진화");
+  assert.equal(episode.view(success).scene, "lidOn");
+  assert.match(episode.view(success).description, /엄마/);
+  assert.deepEqual(episode.view(success).choices, []);
+  const growing = rollCopy(pending, "coverPan", 100);
+  assert.equal(episode.view(growing).scene, "hood");
+  assert.deepEqual(episode.view(growing).choices, ["leave"]);
+  assert.ok(episode.elapse(growing, 2 * episode.clockInterval));
+  assert.deepEqual(episode.view(growing).choices, ["checkEntry", "shelter"]);
+  assert.ok(episode.elapse(growing, 2 * episode.clockInterval));
+  assert.deepEqual(episode.view(growing).choices, ["shelter"]);
+});
+
+test("403호 위치 신고는 대피와 별개이고 기침에 말이 막혀도 문자를 보내거나 구조를 기다릴 수 있다", () => {
+  const early = episode.begin("fire");
+  roll(early, "alarm", 1);
+  assert.ok(episode.act(early, "leave", never));
+  assert.equal(episode.view(early).endingTitle, "세대 밖 대피");
+  assert.equal(episode.view(early).contact, null);
+  assert.ok(episode.act(early, "call119", never));
+  assert.equal(episode.view(early).contact, "voice");
+  assert.match(episode.view(early).description, /403호.*밖/);
+  const late = episode.begin("fire");
+  roll(late, "alarm", 1);
+  assert.ok(episode.elapse(late, 6 * episode.clockInterval));
+  const corridor = rollCopy(late, "checkEntry", 1);
+  assert.ok(episode.act(corridor, "leave", never));
+  assert.ok(episode.prepare(corridor, "call119"));
+  assert.ok(episode.cancelCheck(corridor));
+  roll(corridor, "call119", 100);
+  assert.deepEqual(episode.view(corridor).choices, ["text119"]);
+  assert.ok(episode.act(corridor, "text119", never));
+  assert.equal(episode.view(corridor).endingTitle, "세대 밖 대피");
+  assert.match(episode.view(corridor).description, /문자.*밖/);
+
+  assert.ok(episode.act(late, "shelter", never));
+  assert.deepEqual(episode.view(late).choices, ["call119", "signal", "wait"]);
+  const spoken = rollCopy(late, "call119", 1);
+  const stalled = rollCopy(late, "call119", 100);
+  const waitingChance = record => episode.view(record).chances.wait[0].weight;
+  assert.ok(waitingChance(spoken) > waitingChance(stalled));
+  const saved = files.decode(files.encode(stalled)).run;
+  assert.deepEqual(episode.view(saved).choices, ["text119", "signal", "wait"]);
+  assert.ok(episode.act(saved, "text119", never));
+  assert.equal(waitingChance(saved), waitingChance(spoken));
+  assert.match(episode.view(saved).description, /문자.*대피공간/);
+  assert.ok(episode.act(stalled, "signal", never));
+  assert.ok(waitingChance(stalled) > waitingChance(late));
+  roll(stalled, "wait", 100);
+  assert.equal(episode.view(stalled).response, "delayed");
+  assert.ok(episode.act(stalled, "text119", never));
+  assert.equal(episode.view(stalled).response, "delayed");
+  assert.equal(episode.view(rollCopy(stalled, "seal", 1)).endingTitle, "구조대와 탈출");
+  assert.equal(episode.view(rollCopy(stalled, "wait", 100)).endingTitle, "미탈출");
+  assert.equal(episode.view(rollCopy(late, "wait", 1)).endingTitle, "구조대와 탈출");
+});
+
+test("이미 신고한 8판 기록은 그대로 재생하고 진화 후 신고만 남은 8판은 결말로 이어진다", () => {
+  const old = { ...episode.begin("fire"), version: 8 };
+  for (const action of ["alarm", "notice", "cabinet", "control"]) roll(old, action, 1);
+  const updated = files.decode(files.encode(old)).run;
+  assert.equal(episode.view(updated).endingTitle, "초기 진화");
+  assert.deepEqual(updated.steps, old.steps);
+  assert.deepEqual(episode.view(old).choices, ["report"]);
+  assert.ok(episode.act(old, "report", never));
+  assert.deepEqual(files.decode(files.encode(old)).run, old);
+  const previous = { ...episode.begin("fire"), version: 8 };
+  roll(previous, "alarm", 1);
+  episode.elapse(previous, 8 * episode.clockInterval);
+  assert.ok(episode.act(previous, "shelter", never));
+  assert.ok(episode.act(previous, "call119", never));
+  assert.deepEqual(files.decode(files.encode(previous)).run, previous);
+  assert.equal(episode.view(rollCopy(previous, "wait", 45)).endingTitle, "구조대와 탈출");
 });

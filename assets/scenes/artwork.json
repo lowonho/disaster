@@ -1,5 +1,20 @@
 {
   "tool": "Built-in ImageGen",
+  "apartment_403_pan_and_lid": {
+    "file": "tutorial-403/pan-and-lid.webp",
+    "reference": "tutorial-403/living-room.webp",
+    "prompt": "Edit target is this exact wide, 16:9 Korean apartment kitchen illustration/photo. Freeze the camera, lens, horizon, geometry, dinner dumpling plate near bottom edge, fridge, gray apartment exit door on the right, shoes and clear uninterrupted route to the door. A first-person still for the instant cooking oil ignites. On the left induction is the existing black frying pan with its right-facing handle, almost empty with just cooking oil; show a tiny but readable short amber flame entirely inside the pan, no food pieces, intact hood and clear room. Add a realistically scaled and conspicuous matching round, shallow-domed stainless-steel frying pan lid, with an upright black knob facing the player, sitting on the counter or unused front neighboring hob immediately in front of and just to the right of the pan. Lid is NOT on the pan in this image. Brushed steel catches the warm evening light. Keep the same set dressing, from-the-table wide eye-level photographic style and evening color, clean outer space for existing in-game controls. No extinguisher, people, hands, text, overlays, labels or diagrams. 16:9 full-bleed landscape still."
+  },
+  "apartment_403_pan_covered": {
+    "file": "tutorial-403/pan-covered.webp",
+    "reference": "tutorial-403/hob-on.webp",
+    "prompt": "Edit target is this close-up of the exact black frying pan with handle pointing right on the Korean apartment's black glass induction hob. Same 16:9 horizontal composition, same camera, focal length, beige tile grout, warm kitchen light, oil bottle at left, hanging ladle and spoon at back. After the small flame has gone out, a matching shallow-domed brushed stainless-steel metal frying pan lid with a single black knob sits all the way flush over the pan. The pan and its handle remain visible around the cover. Turn OFF the red numerical heat setting entirely; unlit dark hob controls. No visible flame, no spray or powder, no hands, no digital message or overlay. A still, everyday late-evening aftermath with a modest soot mark on the pan. Keep sober rendering and spatial continuity, 16:9 full-bleed landscape."
+  },
+  "apartment_403_extinguisher_ready": {
+    "file": "tutorial-403/extinguisher-ready.webp",
+    "reference": "tutorial-403/living-room.webp",
+    "prompt": "Edit target: the supplied photorealistic wide first-person game photograph of Korean apartment 403. Keep the exact camera, kitchen cabinetry, small flame confined to the black frying pan on the left, original hood, the visible grey front door, its handle and clear tiled route at right, dinner table and warm evening lighting. Add one compact brushed stainless kitchen wet-chemical fire extinguisher, unmistakable as a real extinguisher with a small green K pictogram, dark carrying handle, pressure gauge and a short hanging flexible black hose. It has just been picked up: its top and upper cylinder are in the lower right foreground at waist level, with one anatomically natural hand holding its carrying handle, cropped at the bottom edge, well away from the pan. Keep the pan and front door fully visible. The extinguisher is still at rest, no discharge, spray, water, instructional steps, captions, menu, extra people or branding. A single full-bleed 16:9 still for the next turn in the same game."
+  },
   "apartment_403_phone": {
     "file": "tutorial-403/phone.webp",
     "reference": "tutorial-403/dinner.webp",
