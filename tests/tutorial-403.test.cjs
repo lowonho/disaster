@@ -339,6 +339,7 @@ test("현장 분기를 건너뛰거나 완료한 뒤에 임의로 판정한 저�
 test("만두를 먹는 첫 장면과 기억 룰렛에는 잊은 일의 정답이 드러나지 않는다", () => {
   const run = episode.begin(), field = episode.view(run);
   assert.equal(field.place, "403호 식탁");
+  assert.equal(field.fireAge, 2);
   assert.equal(field.automatic, null);
   assert.deepEqual(field.choices, ["recall"]);
   assert.match(field.description, /만두.*잊은 것 같다/);
@@ -351,50 +352,57 @@ test("만두를 먹는 첫 장면과 기억 룰렛에는 잊은 일의 정답이
   assert.ok(run.review);
   const saved = files.decode(files.encode(run)).run;
   assert.deepEqual(saved, run);
+  assert.deepEqual(episode.view(saved).resultChoices, ["turnToPan"]);
   assert.equal(episode.act(saved, "switchOff", never), false);
   assert.ok(episode.acknowledge(saved));
-  assert.deepEqual(episode.view(saved).choices, ["switchOff"]);
-  assert.ok(episode.act(saved, "switchOff", never));
-  const ending = episode.view(saved);
-  assert.ok(ending.finished);
-  assert.equal(ending.endingTitle, "평화로운 저녁");
-  assert.equal(ending.place, "403호 식탁");
-  assert.equal(ending.scene, "dinner");
-  assert.match(ending.sound, /kitchen\.wav$/);
-  assert.deepEqual(ending.history.map(e => e.action), ["recall"]);
-  assert.equal(ending.alarm, null);
-  assert.equal(saved.turn, 1);
-  assert.equal(saved.review, false);
+  assert.deepEqual(episode.view(saved).choices, ["turnToPan"]);
+  assert.equal(episode.prepare(saved, "turnToPan"), false);
+  assert.ok(episode.act(saved, "turnToPan", never));
+  const pan = episode.view(saved);
+  assert.equal(pan.finished, false);
+  assert.equal(pan.scene, "panLid");
+  assert.equal(pan.fireAge, field.fireAge);
+  assert.equal(pan.clockRunning, true);
+  assert.deepEqual(pan.choices, ["coverPan", "cabinet", "leave"]);
+  assert.deepEqual(pan.history.map(e => e.action), ["recall"]);
+  assert.equal(saved.turn, 0);
   assert.deepEqual(files.decode(files.encode(saved)).run, saved);
-  assert.equal(episode.act(saved, "alarm", never), false);
+  assert.equal(episode.act(saved, "switchOff", never), false);
 });
 
-test("아무 생각 없음은 정보의 부재다. 즉시 또는 다음 냄새 단서에서 주방을 보면 조용히 끝난다", () => {
-  for (const smellFirst of [false, true]) {
-    const run = episode.begin();
-    const entry = roll(run, "recall", 51);
-    assert.equal(entry.revealedLabel, "아무 생각 없음");
-    assert.deepEqual(episode.view(run).choices, ["kitchen", "eat", "phone"]);
-    assert.doesNotMatch(episode.view(run).description + entry.description, /인덕션|탄 냄새/);
-    assert.equal(episode.act(run, "recall", never), false);
-    if (smellFirst) {
-      assert.ok(episode.act(run, "eat", never));
-      const field = episode.view(run);
-      assert.equal(field.scene, "dinner");
-      assert.match(field.description, /매캐한 냄새/);
-      assert.equal(field.alarm, null);
-      assert.deepEqual(field.choices, ["kitchen", "eat", "phone"]);
-    }
-    assert.ok(episode.act(run, "kitchen", never));
-    assert.equal(episode.view(run).scene, "hob");
-    assert.match(episode.view(run).description, /화력 표시/);
-    assert.deepEqual(episode.view(run).choices, ["switchOff", "watchPan"]);
-    const saved = files.decode(files.encode(run)).run;
-    assert.ok(episode.act(saved, "switchOff", never));
-    assert.equal(episode.view(saved).meal, "peaceful");
-    assert.equal(episode.view(saved).history.length, 1);
-    assert.equal(saved.turn, smellFirst ? 3 : 2);
-  }
+test("기억이 나지 않아도 팬은 타고 있다. 바로 살피면 발견 판정, 한 입 더 먹으면 냄새와 경보 판정이 온다", () => {
+  const run = episode.begin();
+  const entry = roll(run, "recall", 51);
+  assert.equal(entry.revealedLabel, "아무 생각 없음");
+  assert.deepEqual(episode.view(run).choices, ["kitchen", "eat", "phone"]);
+  assert.doesNotMatch(episode.view(run).description + entry.description, /인덕션|탄 냄새|불꽃/);
+  const early = rollCopy(run, "kitchen", 1);
+  assert.equal(episode.view(early).scene, "panLid");
+  assert.equal(episode.view(early).fireAge, 3);
+  assert.deepEqual(episode.view(early).choices, ["coverPan", "cabinet", "leave"]);
+  assert.ok(episode.act(run, "eat", never));
+  assert.match(episode.view(run).description, /매캐한 냄새/);
+  assert.equal(episode.view(run).automatic, "alarm");
+  roll(run, "alarm", 100);
+  assert.deepEqual(episode.view(run).choices, ["kitchen", "eat", "phone"]);
+  assert.ok(episode.prepare(run, "kitchen"));
+  assert.deepEqual(files.decode(files.encode(run)).run, run);
+});
+
+test("아직 기억 결과를 보지 않은 저장은 새 도입을 쓰고, 이미 지난 옛 저녁과 결말은 그대로 복원한다", () => {
+  const old = { ...episode.begin(), version: 10 };
+  assert.ok(episode.prepare(old, "recall"));
+  const fresh = files.decode(files.encode(old)).run;
+  assert.equal(fresh.version, episode.version);
+  assert.equal(fresh.pending, "recall");
+  assert.equal(episode.view(fresh).fireAge, 2);
+  roll(old, "recall", 50);
+  const remembered = files.decode(files.encode(old)).run;
+  assert.equal(remembered.version, 10);
+  assert.deepEqual(episode.view(remembered).choices, ["switchOff"]);
+  assert.ok(episode.act(remembered, "switchOff", never));
+  assert.deepEqual(files.decode(files.encode(remembered)).run, remembered);
+  assert.equal(episode.view(remembered).endingTitle, "평화로운 저녁");
 });
 
 test("이전 저녁 세이브 · 냄새가 난 뒤에도 먹어야 발화하며 화재 경과 턴은 그 순간부터 센다", () => {
@@ -524,10 +532,8 @@ function rollCopy(base, action, n) {
 test("식탁에서 연기만 보고 주방용 소화기를 먼저 찾으면, 불꽃을 확인한 뒤 직접 진화하거나 대피한다", () => {
   const run = episode.begin();
   roll(run, "recall", 51);
-  assert.ok(episode.act(run, "eat", never));
-  assert.ok(episode.act(run, "eat", never));
+  roll(run, "kitchen", 60);
   roll(run, "alarm", 100);
-  roll(run, "notice", 60);
   roll(run, "cabinet", 60);
   assert.deepEqual(episode.view(run).choices, ["inspect", "leave"]);
   assert.equal(episode.view(run).scene, "smoke");
@@ -692,8 +698,7 @@ test("현관까지 보이면 초반, 조사 뒤, 천장에 연기가 번진 뒤�
   const run = episode.begin();
   roll(run, "recall", 100);
   assert.ok(episode.act(run, "eat", never));
-  assert.ok(episode.act(run, "eat", never));
-  roll(run, "alarm", 100);
+  roll(run, "alarm", 1);
   leaveWithoutRoll(run);
 });
 
@@ -763,10 +768,13 @@ test("이전 세이브의 열린 현관 미추첨은 선택으로 돌아오고 �
   }
 });
 
-test("두 시작점에서 모든 결과를 따라가면 5개 결말이 열리고, 준비 상태·눈·현장과 턴은 세이브로 복원된다", () => {
+test("두 시작점 각각 항상 불이 난 상태에서 네 결말에 도달하고, 모든 행동과 판정을 복원한다", () => {
   const endings = new Set();
   function visit(run) {
     const state = episode.view(run);
+    assert.ok(state.fireAge >= 2);
+    assert.ok(!["stove", "peaceful"].includes(state.meal));
+    assert.ok(!state.choices.includes("switchOff"));
     assert.deepEqual(files.decode(files.encode(run)).run, run);
     if (state.finished) {
       endings.add(state.endingTitle);
@@ -795,24 +803,17 @@ test("두 시작점에서 모든 결과를 따라가면 5개 결말이 열리고
       }
     }
   }
-  visit(episode.begin("fire"));
-  assert.equal(endings.size, 4);
-  visit(episode.begin());
-  assert.deepEqual(endings, new Set(["평화로운 저녁","초기 진화","세대 밖 대피","구조대와 탈출","미탈출"]));
+  for (const start of ["fire", "dinner"]) {
+    endings.clear();
+    visit(episode.begin(start));
+    assert.deepEqual(endings, new Set(["초기 진화","세대 밖 대피","구조대와 탈출","미탈출"]));
+  }
 });
 
 test("경보가 조용하면 영상을 보며 팬의 발화를 놓친다. 고개를 드는 시점이 대피로를 바꾼다", () => {
   const run = episode.begin();
   roll(run, "recall", 51);
   assert.ok(episode.act(run, "phone", never));
-  const early = episode.restore(run);
-  assert.ok(episode.act(early, "lookUp", never));
-  assert.equal(episode.view(early).scene, "hob");
-  assert.ok(episode.act(early, "switchOff", never));
-  assert.equal(episode.view(early).endingTitle, "평화로운 저녁");
-
-  assert.ok(episode.act(run, "video", never));
-  assert.equal(run.turn, 4);
   const warned = rollCopy(run, "alarm", 65);
   assert.deepEqual(episode.view(warned).choices, ["notice", "leave"]);
   assert.equal(episode.view(warned).meal, null);
@@ -821,12 +822,13 @@ test("경보가 조용하면 영상을 보며 팬의 발화를 놓친다. 고개
   assert.doesNotMatch(episode.view(run).pending.hint, /불꽃|후드/);
   roll(run, "alarm", 66);
   assert.equal(last(run).revealedLabel, "영상 소리만");
-  assert.deepEqual(episode.view(run).choices, ["lookUp", "comments"]);
+  assert.deepEqual(episode.view(run).choices, ["lookUp", "video"]);
   assert.match(episode.view(run).image, /phone\.webp$/);
   assert.doesNotMatch(episode.view(run).description + last(run).description, /불꽃|후드|현관/);
   const noticed = rollCopy(run, "lookUp", 30);
   assert.equal(episode.view(noticed).evidence, "fire");
-  assert.ok(episode.act(run, "comments", never));
+  assert.ok(episode.act(run, "video", never));
+  assert.equal(run.turn, 4);
   const absorbed = episode.view(run);
   assert.equal(absorbed.scene, "phone");
   assert.equal(absorbed.evidence, null);
@@ -839,7 +841,7 @@ test("경보가 조용하면 영상을 보며 팬의 발화를 놓친다. 고개
   assert.ok(episode.act(sawHood, "leave", never));
   assert.equal(episode.view(sawHood).endingTitle, "세대 밖 대피");
 
-  assert.ok(episode.act(run, "reply", never));
+  assert.ok(episode.act(run, "comments", never));
   assert.equal(episode.view(run).scene, "entryHaze");
   assert.match(episode.view(run).description, /기침이 터져 고개를 든다/);
   assert.deepEqual(episode.view(run).chances.checkEntry.map(o => o.weight), [30, 70]);
@@ -887,11 +889,10 @@ test("현장 시간은 턴과 별개로 저장된다. 룰렛의 준비·회전·
   const copy = files.decode(files.encode(run)).run;
   assert.equal(copy.clockMs, beat - 1);
   assert.ok(episode.elapse(copy, 1));
-  assert.equal(episode.view(copy).fireAge, 1);
+  assert.equal(episode.view(copy).fireAge, 3);
   assert.equal(copy.clockMs, 0);
   assert.match(episode.view(copy).description, /매캐한 냄새/);
-  assert.ok(episode.elapse(copy, 10 * beat));
-  assert.equal(episode.view(copy).fireAge, 2);
+  assert.equal(episode.elapse(copy, 10 * beat), false);
   assert.equal(episode.view(copy).automatic, "alarm");
   assert.equal(copy.turn, 0);
   assert.ok(episode.prepare(copy, "alarm"));
@@ -932,8 +933,8 @@ test("시간이 차오른 상태로 판정을 열었다가 취소해도 남은 �
   assert.deepEqual(previous.steps, old.steps);
 });
 
-test("켜진 팬을 지켜보면 발화하고, 같은 턴과 소화기를 가진 두 판도 대응 시간에 따라 진화 가능성이 달라진다", () => {
-  const watching = episode.begin();
+test("이전 저장의 켜진 팬은 지켜보면 발화한다. 같은 턴과 소화기를 가진 두 판도 대응 시간에 따라 진화 가능성이 달라진다", () => {
+  const watching = { ...episode.begin(), version: 10 };
   roll(watching, "recall", 100);
   assert.ok(episode.act(watching, "kitchen", never));
   assert.ok(episode.elapse(watching, 2 * episode.clockInterval));
@@ -955,13 +956,10 @@ test("켜진 팬을 지켜보면 발화하고, 같은 턴과 소화기를 가진
   assert.deepEqual(episode.view(late).choices, ["leave"]);
 });
 
-test("식탁에서 주방으로 간 뒤 눈앞에서 발화하면 바로 덮거나 소화기를 찾거나 나갈 수 있다", () => {
+test("인덕션을 제때 떠올리면 이미 붙은 불에 바로 대응한다. 진화에 실패하면 불길과 현관 시야가 달라진다", () => {
   const run = episode.begin();
-  roll(run, "recall", 100);
-  assert.ok(episode.act(run, "kitchen", never));
-  assert.ok(episode.act(run, "watchPan", never));
-  assert.match(episode.view(run).description, /연기가 한 줄/);
-  assert.ok(episode.act(run, "watchPan", never));
+  roll(run, "recall", 1);
+  assert.ok(episode.act(run, "turnToPan", never));
   const earliest = episode.view(run);
   assert.match(earliest.description, /불꽃.*뚜껑.*문턱/);
   assert.deepEqual(earliest.choices, ["coverPan", "cabinet", "leave"]);

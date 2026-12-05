@@ -2,7 +2,7 @@
   "use strict";
 
   const id = "apartment-403";
-  const version = 10;
+  const version = 11;
   const clockInterval = 14000;
   const fire = { pan: 2, smoke: 5, hood: 6, doorway: 8, blocked: 10 };
   const asset = "assets/scenes/tutorial-403/";
@@ -27,6 +27,7 @@
   };
   const actions = {
     recall: { title: "뭘 잊었더라?", label: "잠깐 떠올려 본다", icon: "clock", cost: 0 },
+    turnToPan: { label: "팬 쪽을 돌아본다", icon: "eye", cost: 0 },
     kitchen: { title: "주방에서 무엇이 보이는가", label: "주방에 가 본다", icon: "eye", cost: 1 },
     eat: { label: "만두를 한 입 더 먹는다", icon: "meal", cost: 1 },
     phone: { label: "휴대폰을 본다", icon: "screen", cost: 1 },
@@ -192,15 +193,18 @@
   function initial(version, start) {
     const finished = version === 1;
     return { version, turn: Number(finished), finished, meal: version >= 4 && start !== "fire" ? "dinner" : null, fireStartTurn: 0,
-      fireAge: start === "fire" ? fire.pan : 0, response: null, signaled: false, contact: null, sawIgnition: false,
+      fireAge: version >= 11 || start === "fire" ? fire.pan : 0, response: null, signaled: false, contact: null, sawIgnition: false,
       alarm: null, evidence: null, gear: null, spread: null,
       control: null, inspected: false, history: [] };
   }
 
   function available(state) {
     if (state.finished) return state.version >= 9 && state.response === "escaped" ? contactChoices(state) : [];
+    if (state.version >= 11 && state.meal === "remembered") return ["turnToPan"];
     const needsAlarm = !state.alarm && !state.sawIgnition;
-    if (state.version >= 7 && state.fireAge >= fire.pan && needsAlarm) return ["alarm"];
+    // At dinner the pan is already alight. One beat passes before the first alarm check.
+    const alarmAge = state.version >= 11 && state.meal ? fire.pan + 1 : fire.pan;
+    if (state.version >= 7 && state.fireAge >= alarmAge && needsAlarm) return ["alarm"];
     if (state.version >= 7 && (state.meal === "blank" || state.meal === "odor")) return ["kitchen", "eat", "phone"];
     if (state.version >= 9 && state.meal === "stove") return ["switchOff", "watchPan"];
     if (state.meal) return [...supper[state.meal].choices];
@@ -283,6 +287,7 @@
 
   function sceneLine(action, key, state) {
     if (key === "located") return contactLine(state, "voice");
+    if (state.version >= 11 && action === "kitchen" && key === "smell") return "주방으로 다가서자 기름 타는 냄새가 짙어진다. 여기서는 팬 안쪽이 보이지 않는다.";
     if (state.version >= 10 && action === "inspect" && state.gear === "k") {
       if (key === "fire") return "냉장고 옆으로 팬 가장자리가 보인다. 불꽃은 아직 팬 안에서만 일렁인다.";
       if (key === "smoke") return "수납장 앞에서 돌아봐도 연기가 팬을 가린다. 어디에 불이 붙었는지 보이지 않는다. 옆에는 현관문이 있다.";
@@ -402,6 +407,7 @@
       if (action === "lookUp" || action === "kitchen") {
         state.meal = null;
         state.evidence = key;
+        if (state.version >= 11 && key === "fire") state.sawIgnition = true;
       }
       if (action === "notice" || action === "inspect" || action === "egress") state.evidence = key;
       if (action === "inspect") state.inspected = true;
@@ -446,6 +452,11 @@
     } else {
       if (roll !== undefined) return false;
       switch (action) {
+        case "turnToPan":
+          state.meal = null;
+          state.evidence = "fire";
+          state.sawIgnition = true;
+          break;
         case "lookUp":
         case "kitchen": state.meal = state.fireAge < fire.pan ? "stove" : null; break;
         case "phone": case "video": case "comments": state.meal = action; break;
@@ -501,7 +512,7 @@
       if (saved.turn === 0) return begin();
       return saved.turn === 1 ? { id, version: 1, turn: 1 } : null;
     }
-    const maxSteps = { 2: 6, 3: 7, 4: 10, 5: 16, 6: 16, 7: 32, 8: 32, 9: 40, 10: 40 };
+    const maxSteps = { 2: 6, 3: 7, 4: 10, 5: 16, 6: 16, 7: 32, 8: 32, 9: 40, 10: 40, 11: 40 };
     if (!Number.isInteger(saved.version) || !Object.hasOwn(maxSteps, saved.version) || !Array.isArray(saved.steps) ||
         saved.steps.length > maxSteps[saved.version] || typeof saved.review !== "boolean") return null;
     if (saved.start !== undefined && (saved.version < 5 || saved.start !== "fire")) return null;
@@ -525,7 +536,7 @@
     // An older game whose fire has already developed retains its original rules and rolls.
     if (run.version === 6 && steps.every(step => ["recall", "eat", "alarm"].includes(step.action)) &&
         !(run.start !== "fire" && steps.some(step => step.action === "alarm"))) {
-      return restore({ ...run, version, clockMs: 0 });
+      return restore({ ...run, version: 10, clockMs: 0 });
     }
     // Already rolled events and the original success of an ABC search must replay
     // as witnessed. Only a spread check that hasn't been drawn can be dropped.
@@ -542,7 +553,9 @@
       return restore({ ...run, version: 9 }) || run;
     }
     // A cabinet look already rolled at a cost of one turn keeps that turn and fire stage.
-    if (run.version === 9) return restore({ ...run, version }) || run;
+    if (run.version === 9) return restore({ ...run, version: 10 }) || run;
+    // An older dinner that has already rolled recall keeps its original ignition and endings.
+    if (run.version === 10 && (run.start === "fire" || !steps.length)) return restore({ ...run, version });
     return run;
   }
 
@@ -562,7 +575,7 @@
       if (state.fireAge >= fire.pan) return supper[state.meal].line + " 코끝에 탄 냄새가 걸린다.";
     }
     if ((state.meal === "blank" || state.meal === "odor") && state.fireAge >= fire.hood) return "접시 무늬가 눈물에 번진다. 젓가락을 내려놓자 기침이 터진다.";
-    if (state.version >= 7 && state.meal === "blank" && state.fireAge > 0) return "접시 옆에 휴대폰이 놓여 있다. 고소한 만두 냄새 사이로 매캐한 냄새가 섞여 든다.";
+    if (state.version >= 7 && state.meal === "blank" && state.fireAge > (state.version >= 11 ? fire.pan : 0)) return "접시 옆에 휴대폰이 놓여 있다. 고소한 만두 냄새 사이로 매캐한 냄새가 섞여 든다.";
     if (state.meal === "odor" && state.fireAge >= fire.pan) return "젓가락 끝에 기름이 반짝인다. 코끝에 매캐한 냄새가 더 짙게 남는다.";
     if (state.version >= 9 && state.meal === "stove" && state.fireAge > 0) return "기름 표면이 가늘게 떨리고 희미한 연기가 한 줄 올라온다. 인덕션 화력 표시는 아직 켜져 있다.";
     if (state.meal) return supper[state.meal].line;
@@ -602,6 +615,7 @@
       ? "팬 안에 불꽃이 남아 있다. 후드 밑에 고인 연기가 옆으로 길게 퍼진다. 현관 앞 바닥은 보인다."
       : "후드 아래에서 연기가 옆으로 밀려 나온다. 현관 앞 타일까지는 보인다.";
     if (state.version >= 7 && state.evidence === "fire" && !state.alarm) return "기름 위에 불꽃이 피어오른다. 숫자가 켜진 인덕션 위로 팬 가장자리가 일렁인다.";
+    if (state.version >= 11 && !state.alarm && state.history.at(-1)?.action === "kitchen") return state.history.at(-1).description;
     if (state.version >= 5 && !state.alarm) return "주방에서 기름 타는 냄새가 훅 끼친다. 젓가락을 내려놓는다.";
     if (!state.history.length) return "식탁에 막 튀긴 만두가 놓여 있다. 주방 쪽에서 탄 냄새가 난다.";
     const last = state.history.at(-1);
