@@ -12,6 +12,7 @@
   const rollButton = byId("check-roll");
   const reconsider = byId("check-back");
   const next = byId("check-next");
+  const alternate = byId("check-alternate");
   const wheel = byId("wheel");
   const pointer = check.querySelector(".wheel-pointer");
   const pegCount = 10;
@@ -20,6 +21,10 @@
   const newGame = byId("new-game");
   const resume = byId("continue-game");
   const dialog = byId("game-dialog");
+  const fieldClock = byId("field-clock");
+  const clockCaption = byId("clock-caption");
+  const clockSeconds = byId("clock-seconds");
+  const clockFill = byId("clock-fill");
   const ambience = byId("ambience");
   const sound = byId("sound-option");
   const picker = byId("file-input");
@@ -111,9 +116,10 @@
   function refreshMenu() {
     const record = run || storage.readTutorial();
     const visible = record && episode.view(spin && run ? { ...record, steps: record.steps.slice(0, -1) } : record);
+    showFieldClock(run ? visible.clockKind : null);
     byId("dialog-title").textContent = run ? "게임 메뉴" : "환경 설정";
     byId("menu-place").hidden = !record;
-    byId("menu-place").textContent = record ? describe(record, visible) + (run?.version >= 7 && !visible.finished ? " · 현장 시간 일시정지" : "") : "";
+    byId("menu-place").textContent = record ? describe(record, visible) : "";
     byId("save-file").hidden = !record;
     byId("menu-home").hidden = !run;
     sound.checked = soundOn;
@@ -134,6 +140,7 @@
     const image = byId("scene-image"), buttons = byId("field-actions");
     const focusedAction = document.activeElement?.dataset.action;
     const previousLine = byId("scene-description").textContent;
+    showFieldClock(state.clockKind);
     place.textContent = state.place;
     counter.textContent = state.turn + "턴";
     counter.setAttribute("aria-label", "경과 " + state.turn + "턴");
@@ -159,7 +166,7 @@
       if (key === "leave") button.id = "leave-home";
       const label = document.createElement("strong"), cost = document.createElement("small");
       label.textContent = episode.actionLabel(key, state);
-      cost.textContent = key === "recall" ? "기억 판정" : action.cost + "턴";
+      cost.textContent = key === "recall" ? "기억 판정" : episode.actionCost(key, state) + "턴";
       button.append(art.icon(action.icon), label, cost);
       buttons.append(button);
     }
@@ -269,6 +276,9 @@
     next.hidden = preparing;
     next.disabled = true;
     next.dataset.action = "";
+    alternate.hidden = true;
+    alternate.disabled = true;
+    alternate.dataset.action = "";
     byId("spoken-verdict").textContent = "";
     byId("wheel-verdict").textContent = preparing ? "준비" : "···";
     byId("result-label").textContent = preparing ? "" : "판정 중…";
@@ -281,16 +291,13 @@
     }
     const stop = angleAtPointer(entry.roll);
     let nextLabel = "다음 행동 고르기";
-    let nextAction = "";
-    if (entry.action === "recall" && state.meal === "remembered") nextAction = "switchOff";
-    if (entry.action === "checkEntry" && state.response === "entryOpen") nextAction = "leave";
-    if (nextAction) nextLabel = episode.actions[nextAction].label;
-    if (entry.action === "cabinet" && state.scene === "extinguisher") nextLabel = "소화기를 들고 주방을 본다";
+    const [nextAction, otherAction] = state.resultChoices;
     if (state.automatic === "notice") nextLabel = "주방 쪽을 돌아본다";
     if (state.automatic === "spread") nextLabel = "고개를 들어 주방을 본다";
     if (state.response === "blocked") nextLabel = state.version >= 6 ? "대피공간 쪽을 본다" : "현관에서 물러난다";
     if (state.response === "contained") nextLabel = "주방을 돌아본다";
     if (state.finished) nextLabel = state.version >= 5 ? "결말 보기" : "4층 공용 복도로";
+    if (nextAction) nextLabel = episode.actionLabel(nextAction, state);
     next.querySelector("span").textContent = "다음";
 
     function settle() {
@@ -303,8 +310,15 @@
       byId("result-description").textContent = entry.description;
       verdictItems.get(entry.result.verdict).setAttribute("aria-current", "true");
       next.querySelector("span").textContent = nextLabel;
-      next.dataset.action = nextAction;
+      next.dataset.action = nextAction || "";
       next.disabled = false;
+      if (otherAction) {
+        reconsider.hidden = true;
+        alternate.querySelector("span").textContent = episode.actionLabel(otherAction, state);
+        alternate.dataset.action = otherAction;
+        alternate.hidden = false;
+        alternate.disabled = false;
+      }
       if (dialog.open) refreshMenu();
       else if (document.activeElement !== byId("check-menu")) next.focus({ preventScroll: true });
       if (animate && (entry.result.key === "ringing" || entry.lateAlarm)) playAlarm();
@@ -321,6 +335,34 @@
       stopSpin();
       settle();
     }, () => {});
+  }
+
+  function remainingFieldMs() {
+    const liveMs = fieldStarted === null ? 0 : Math.floor(performance.now()) - fieldStarted;
+    return Math.max(0, episode.clockInterval - run.clockMs - liveMs);
+  }
+
+  function paintFieldTime(remaining) {
+    const text = Math.ceil(remaining / 1000) + "초";
+    if (clockSeconds.textContent !== text) clockSeconds.textContent = text;
+    clockFill.style.transform = "scaleX(" + remaining / episode.clockInterval + ")";
+    fieldClock.classList.toggle("clock-soon", fieldStarted !== null && remaining <= 3000);
+  }
+
+  function showFieldClock(kind = fieldClock.dataset.kind) {
+    fieldClock.dataset.kind = kind || "";
+    fieldClock.hidden = !run || !kind;
+    if (fieldClock.hidden) return;
+    const anchor = dialog.open ? dialog.querySelector(".dialog-head button")
+      : run.pending || run.review ? byId("check-menu") : byId("turn-counter");
+    if (fieldClock.nextElementSibling !== anchor) anchor.before(fieldClock);
+    const paused = fieldStarted === null;
+    fieldClock.toggleAttribute("data-paused", paused);
+    const caption = kind === "fire" ? "화재 진행" : "현장 시간";
+    clockCaption.textContent = paused ? "일시정지" : caption;
+    fieldClock.title = (kind === "fire" ? "다음 화재 진행" : "다음 현장 진행") + "까지 남은 시간" + (paused ? " · 일시정지" : "");
+    fieldClock.setAttribute("aria-label", fieldClock.title);
+    paintFieldTime(remainingFieldMs());
   }
 
   // Only foreground field time is chargeable. Save the partial interval before
@@ -340,15 +382,26 @@
     return previousSteps !== run.steps.length;
   }
 
+  function tickFieldClock() {
+    if (fieldStarted === null) return;
+    const remaining = remainingFieldMs();
+    if (remaining > 0) {
+      paintFieldTime(remaining);
+      fieldTimer = setTimeout(tickFieldClock, Math.min(100, remaining));
+      return;
+    }
+    if (!currentRecord()) return;
+    if (settleFieldTime()) present(false);
+    else resumeFieldTime();
+  }
+
   function resumeFieldTime(state) {
-    if (!run || fieldStarted !== null || check.open || dialog.open || document.hidden || !document.hasFocus()) return;
-    if (!(state || episode.view(run)).clockRunning) return;
-    fieldStarted = Math.floor(performance.now());
-    fieldTimer = setTimeout(() => {
-      if (!currentRecord()) return;
-      if (settleFieldTime()) present(false);
-      else resumeFieldTime();
-    }, episode.clockInterval - run.clockMs);
+    if (run && fieldStarted === null && !check.open && !dialog.open && !document.hidden && document.hasFocus() &&
+        (state || episode.view(run)).clockRunning) {
+      fieldStarted = Math.floor(performance.now());
+      tickFieldClock();
+    }
+    showFieldClock();
   }
 
   function present(focus = true) {
@@ -403,6 +456,7 @@
     if (dialog.open) dialog.close();
     if (check.open) check.close();
     run = null;
+    showFieldClock(null);
     syncAmbience();
     game.hidden = true;
     title.hidden = false;
@@ -420,10 +474,10 @@
   function showMenu() {
     if (settleFieldTime()) presentAfterMenu = true;
     clearPreview();
-    refreshMenu();
     menuStatus.textContent = storage.canSave() ? "" : "현재 창에만 저장됐습니다. 세이브 파일로 진행을 보관할 수 있습니다.";
     byId("check-log").open = false;
     dialog.showModal();
+    refreshMenu();
   }
 
   async function previewFile() {
@@ -462,13 +516,16 @@
     const button = event.target.closest("button[data-action]");
     if (button && !dialog.open && !check.open) takeAction(button.dataset.action);
   });
-  next.addEventListener("click", event => {
-    if (event.detail > 1 || next.disabled || dialog.open || !currentRecord() || !episode.acknowledge(run)) return;
-    next.disabled = true;
-    if (next.dataset.action) episode.act(run, next.dataset.action);
+  function chooseAfterResult(event) {
+    const button = event.currentTarget;
+    if (event.detail > 1 || button.disabled || dialog.open || !currentRecord() || !episode.acknowledge(run)) return;
+    const action = button.dataset.action;
+    if (action && !episode.prepare(run, action)) episode.act(run, action);
     storage.saveTutorial(run);
     present();
-  });
+  }
+  next.addEventListener("click", chooseAfterResult);
+  alternate.addEventListener("click", chooseAfterResult);
   rollButton.addEventListener("click", event => {
     if (!run?.pending || event.detail > 1 || rollButton.disabled || dialog.open || !currentRecord()) return;
     if (!episode.act(run, run.pending)) return;
@@ -535,7 +592,10 @@
     } else resumeFieldTime();
   });
   function pauseFieldTime() {
-    if (settleFieldTime()) presentAfterMenu = true;
+    if (settleFieldTime()) {
+      presentAfterMenu = true;
+      showFieldClock(episode.view(run).clockKind);
+    } else showFieldClock();
   }
   function returnToField() {
     if (!run || document.hidden || dialog.open || !document.hasFocus() || !currentRecord()) return;

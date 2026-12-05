@@ -73,6 +73,21 @@ i[data-icon] { display: inline-block; width: 1.1em; height: 1.1em; flex: none; }
 .location h2 { margin-top: .22em; font-size: clamp(19px, 3.25cqw, 60px); line-height: 1.14; font-weight: 750; letter-spacing: -.065em; }
 .location h2:focus, .ending h3:focus { outline: none; }
 .field-tools { display: flex; align-items: center; gap: clamp(4px, .65cqw, 14px); pointer-events: auto; }
+.field-clock {
+  --clock-color: #d6d5bb;
+  flex: none; display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 3px .7em;
+  min-width: clamp(88px, 10cqw, 154px); padding: .33em .65em .42em;
+  border: 1px solid var(--edge); border-radius: 4px; background: var(--glass);
+  font-size: clamp(12px, 1.15cqw, 18px); font-weight: 650; line-height: 1.15; white-space: nowrap;
+}
+.field-clock[data-kind="fire"] { --clock-color: #f3c180; }
+.field-clock[data-kind="fire"].clock-soon { --clock-color: #ffa28b; }
+.field-clock[data-paused] { --clock-color: #b4c0b5; color: var(--muted); }
+#clock-seconds { min-width: 2.3em; text-align: right; color: var(--clock-color); font-size: 1.18em; font-variant-numeric: tabular-nums; }
+.clock-track { grid-column: 1 / -1; height: 4px; overflow: hidden; border-radius: 2px; background: #566158; }
+.clock-track span { display: block; height: 100%; background: var(--clock-color); transform-origin: left; }
+.check-head .field-clock, .dialog-head .field-clock { margin-inline-start: auto; min-width: 88px; font-size: 12px; }
+.check-head .icon-button, .dialog-head .icon-button { flex: none; }
 .turn-counter {
   display: inline-flex; align-items: center; justify-content: center; min-width: 3.75em; min-height: 40px;
   padding: .38em .7em; border: 1px solid var(--edge); border-radius: 4px; background: var(--glass);
@@ -156,7 +171,8 @@ noscript { position: fixed; inset: auto 0 0; padding: 12px; background: #151e18;
 @container (max-width: 450px) {
   .location p { font-size: 10px; }
   .field-tools { gap: 4px; }
-  .field-head { top: 4%; }
+  .field-head { top: 3%; gap: 5px; }
+  .field-tools .field-clock { min-width: 0; column-gap: 4px; padding: 3px 5px 4px; }
   .ending .utility-button { padding: .45em .6em; }
 }
 @media (max-width: 640px) and (orientation: portrait) {
@@ -274,6 +290,9 @@ noscript { position: fixed; inset: auto 0 0; padding: 12px; background: #151e18;
   .check-dialog { padding: 12px 16px 16px; }
   .check-body { gap: 9px; }
   .wheel-key li { font-size: 13px; }
+  .check-head, .dialog-head { gap: 6px; }
+  .check-head .field-clock, .dialog-head .field-clock { min-width: 0; column-gap: 4px; padding-inline: 5px; }
+  .check-head:has(.field-clock:not([hidden])) .check-kicker::before { display: none; }
 }
 @media (max-height: 480px) and (min-width: 470px) {
   .check-dialog[open] { width: min(596px, calc(100% - 20px)); height: min(18rem, calc(100% - 16px)); margin: auto; grid-template-columns: 1.3fr 1fr; grid-template-rows: auto auto minmax(max-content, 1fr) auto; column-gap: 19px; padding: 10px 16px 14px; }

@@ -42,6 +42,10 @@
       <header class="field-head">
         <div class="location"><p>해솔아파트 102동</p><h2 id="current-place" tabindex="-1">403호 식탁</h2></div>
         <div class="field-tools">
+          <div class="field-clock" id="field-clock" role="timer" aria-live="off" hidden>
+            <span id="clock-caption"></span><strong id="clock-seconds"></strong>
+            <span class="clock-track" aria-hidden="true"><span id="clock-fill"></span></span>
+          </div>
           <span class="turn-counter" id="turn-counter" aria-label="경과 0턴">0턴</span>
           <button class="icon-button" id="game-menu" type="button" aria-label="게임 메뉴" aria-haspopup="dialog"><i data-icon="menu"></i></button>
         </div>
@@ -77,6 +81,7 @@
     <div class="check-controls">
       <button class="primary-button check-next" id="check-roll" type="button"><span>룰렛 돌리기</span><i data-icon="restart"></i></button>
       <button class="primary-button check-next" id="check-next" type="button" hidden disabled><span>현장으로</span><i data-icon="next"></i></button>
+      <button class="secondary-button check-next" id="check-alternate" type="button" hidden disabled><span></span><i data-icon="next"></i></button>
       <button class="text-button reconsider" id="check-back" type="button" hidden>다른 행동 고르기</button>
     </div>
   </dialog>

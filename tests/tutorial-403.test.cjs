@@ -546,6 +546,72 @@ test("식탁에서 연기만 보고 주방용 소화기를 먼저 찾으면, 불
   assert.equal(episode.view(run).endingTitle, "초기 진화");
 });
 
+test("식탁에서 불꽃을 두 번 놓쳐도 K급을 찾은 자리에서 한 번 더 살피고 직접 진화할 수 있다", () => {
+  const run = episode.begin("fire");
+  roll(run, "alarm", 100);
+  roll(run, "notice", 60);
+  roll(run, "inspect", 100);
+  roll(run, "spread", 1);
+  assert.ok(episode.elapse(run, episode.clockInterval - 1));
+  assert.ok(episode.prepare(run, "cabinet"));
+  assert.ok(episode.act(run, "cabinet", () => 1));
+  assert.deepEqual(episode.view(run).resultChoices, ["inspect", "leave"]);
+  assert.equal(episode.view(run).fireAge, 5);
+  assert.equal(episode.elapse(run, 50000), false);
+  const saved = files.decode(files.encode(run)).run;
+  assert.ok(episode.acknowledge(saved));
+  assert.equal(episode.prepare(saved, "control"), false);
+  assert.ok(episode.prepare(saved, "inspect"));
+  assert.equal(episode.view(saved).pending.cost, 0);
+  assert.ok(episode.cancelCheck(saved));
+  assert.deepEqual(episode.view(saved).choices, ["inspect", "leave"]);
+  const missed = structuredClone(saved);
+  assert.ok(episode.prepare(saved, "inspect"));
+  assert.ok(episode.act(saved, "inspect", () => 1));
+  assert.equal(saved.turn, run.turn);
+  assert.equal(episode.view(saved).fireAge, 5);
+  assert.deepEqual(episode.view(saved).resultChoices, ["control", "leave"]);
+  assert.ok(episode.acknowledge(saved));
+  assert.equal(episode.act(saved, "control", never), false);
+  assert.ok(episode.prepare(saved, "control"));
+  assert.equal(episode.elapse(saved, episode.clockInterval), false);
+  assert.equal(saved.clockMs, episode.clockInterval - 1);
+  roll(saved, "control", 1);
+  assert.equal(episode.view(saved).endingTitle, "초기 진화");
+
+  assert.ok(episode.prepare(missed, "inspect"));
+  assert.ok(episode.act(missed, "inspect", () => 100));
+  assert.deepEqual(episode.view(missed).resultChoices, ["leave"]);
+  assert.ok(episode.acknowledge(missed));
+  assert.deepEqual(episode.view(missed).choices, ["leave"]);
+  assert.ok(episode.act(missed, "leave", never));
+  assert.equal(episode.view(missed).endingTitle, "세대 밖 대피");
+});
+
+test("구버전의 수납장 앞 세이브는 놓친 시야를 복구하고, 이미 굴린 확인의 턴과 결과는 보존한다", () => {
+  const old = { ...episode.begin("fire"), version: 9, clockMs: 2500 };
+  roll(old, "alarm", 100);
+  roll(old, "notice", 60);
+  const fromCabinet = structuredClone(old);
+  roll(old, "inspect", 100);
+  roll(old, "spread", 1);
+  roll(old, "cabinet", 1);
+  assert.deepEqual(episode.view(old).choices, ["leave"]);
+  const resumed = files.decode(files.encode(old)).run;
+  assert.deepEqual(resumed, { ...old, version: episode.version });
+  assert.deepEqual(episode.view(resumed).choices, ["inspect", "leave"]);
+
+  roll(fromCabinet, "cabinet", 1);
+  assert.ok(episode.prepare(fromCabinet, "inspect"));
+  const undrawn = files.decode(files.encode(fromCabinet)).run;
+  assert.equal(episode.view(undrawn).pending.cost, 0);
+  assert.ok(episode.act(fromCabinet, "inspect", () => 1));
+  const drawn = files.decode(files.encode(fromCabinet)).run;
+  assert.deepEqual(drawn, fromCabinet);
+  assert.equal(last(drawn).cost, 1);
+  assert.deepEqual(episode.view(drawn).resultChoices, ["control", "leave"]);
+});
+
 test("부적합한 소화기를 찾아도 초기에는 뚜껑을 쓸 수 있다. 후드까지 번지거나 분사가 끝나면 물러난다", () => {
   const run = episode.begin("fire");
   roll(run, "alarm", 1); roll(run, "notice", 1);
@@ -561,8 +627,11 @@ test("부적합한 소화기를 찾아도 초기에는 뚜껑을 쓸 수 있다.
   assert.deepEqual(episode.view(ready).choices, ["leave"]);
   assert.equal(episode.prepare(ready, "control"), false);
   assert.ok(episode.elapse(run, 2 * episode.clockInterval));
-  const foundLate = roll(run, "cabinet", 1);
-  assert.match(foundLate.description, /K급.*후드.*현관/);
+  assert.ok(episode.prepare(run, "cabinet"));
+  assert.ok(episode.act(run, "cabinet", () => 1));
+  assert.match(last(run).description, /K급.*소화기를 꺼내는 사이.*후드.*현관/);
+  assert.deepEqual(episode.view(run).resultChoices, ["leave"]);
+  assert.ok(episode.acknowledge(run));
   assert.equal(episode.view(run).scene, "hood");
   assert.deepEqual(episode.view(run).choices, ["leave"]);
   assert.equal(episode.prepare(run, "control"), false);
@@ -781,6 +850,33 @@ test("경보가 조용하면 영상을 보며 팬의 발화를 놓친다. 고개
   assert.equal(episode.act(run, "control", never), false);
   assert.ok(episode.act(run, "shelter", never));
   assert.equal(episode.elapse(run, 999999), false);
+});
+
+test("현장 시계는 불꽃을 발견한 뒤에만 화재 진행을 표시하고 대피하거나 진화하면 사라진다", () => {
+  const dinner = episode.begin();
+  assert.equal(episode.view(dinner).clockKind, null);
+  roll(dinner, "recall", 100);
+  assert.equal(episode.view(dinner).clockKind, "scene");
+
+  const run = episode.begin("fire");
+  roll(run, "alarm", 100);
+  roll(run, "notice", 60);
+  assert.equal(episode.view(run).clockKind, "scene");
+  roll(run, "cabinet", 1);
+  assert.ok(episode.prepare(run, "inspect"));
+  assert.equal(episode.view(run).clockKind, "scene");
+  assert.equal(episode.view(run).clockRunning, false);
+  assert.ok(episode.act(run, "inspect", () => 1));
+  assert.equal(episode.view(run).clockKind, "fire");
+  assert.equal(episode.view(run).clockRunning, false);
+  assert.ok(episode.acknowledge(run));
+  assert.equal(episode.view(run).clockRunning, true);
+  const escaped = episode.restore(run);
+  assert.ok(episode.act(escaped, "leave", never));
+  assert.equal(episode.view(escaped).clockKind, null);
+  roll(run, "control", 1);
+  assert.equal(episode.view(run).clockKind, null);
+  assert.equal(episode.view(oldRun()).clockKind, null);
 });
 
 test("현장 시간은 턴과 별개로 저장된다. 룰렛의 준비·회전·결과에서는 시간을 쓰거나 추첨하지 않는다", () => {

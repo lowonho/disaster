@@ -2,7 +2,7 @@
   "use strict";
 
   const id = "apartment-403";
-  const version = 9;
+  const version = 10;
   const clockInterval = 14000;
   const fire = { pan: 2, smoke: 5, hood: 6, doorway: 8, blocked: 10 };
   const asset = "assets/scenes/tutorial-403/";
@@ -283,6 +283,11 @@
 
   function sceneLine(action, key, state) {
     if (key === "located") return contactLine(state, "voice");
+    if (state.version >= 10 && action === "inspect" && state.gear === "k") {
+      if (key === "fire") return "냉장고 옆으로 팬 가장자리가 보인다. 불꽃은 아직 팬 안에서만 일렁인다.";
+      if (key === "smoke") return "수납장 앞에서 돌아봐도 연기가 팬을 가린다. 어디에 불이 붙었는지 보이지 않는다. 옆에는 현관문이 있다.";
+      return "소화기를 쥔 채 주방 쪽을 본다. 탄 냄새는 나는데 불꽃은 보이지 않는다.";
+    }
     if (state.version >= 9 && action === "control" && key === "out") return "소화약제가 팬을 덮고 불꽃이 사라진다. 조리대 앞쪽의 인덕션 전원을 끈다.";
     if (state.version >= 9 && state.contact !== "voice") {
       if (key === "delayed") return (state.contact === "text" ? "119에서 진입이 늦어진다는 답장이 온다." : "방화문은 여전히 닫혀 있다.") + " 문틀 아래로 한 줄기 연기가 스민다.";
@@ -332,7 +337,14 @@
     return actions[action].label;
   }
 
+  function actionCost(action, state) {
+    if (state.version >= 10 && action === "inspect" && state.gear === "k") return 0;
+    if (state.version === 2 && action === "notice") return 0;
+    return actions[action].cost;
+  }
+
   function checkTitle(action, state) {
+    if (state.version >= 10 && action === "inspect" && state.gear === "k") return "여기서 불꽃이 보일까?";
     if (state.version >= 8 && action === "cabinet") return "수납장에 주방용 소화기가 있을까?";
     return action === "alarm" && holdingPhone(state) ? "휴대폰 너머로 무슨 소리가 들릴까?" : actions[action].title;
   }
@@ -350,6 +362,7 @@
 
   function beforeRoll(action, state) {
     if (action === "recall") return "만두를 접시에 옮기던 순간부터 찬찬히 되짚어 본다.";
+    if (state.version >= 10 && action === "inspect" && state.gear === "k") return "현관 옆 수납장 앞에 서 있다. 소화기를 쥐고 조리대 쪽으로 고개를 돌린다.";
     if (action === "coverPan") return "팬에 맞는 금속 뚜껑의 손잡이가 이쪽을 향해 있다. 불꽃은 아직 팬 안에서만 일렁인다.";
     if (action === "call119") return "통화가 연결됐다. “119입니다. 지금 어디에 계세요?” 숨을 고르고 입을 연다.";
     if (action === "control") return "손가락에 소화기의 차가운 손잡이가 닿는다. " + kitchenFromCabinet(state);
@@ -372,7 +385,7 @@
     const exposed = fireExposed(state);
     let minimumAge = 0;
     const weights = distribution(action, state);
-    const cost = action === "notice" && state.version === 2 ? 0 : actions[action].cost;
+    const cost = actionCost(action, state);
     if (weights.length) {
       if (!Number.isInteger(roll) || roll < 1 || roll > 100) return false;
       const title = checkTitle(action, state);
@@ -392,7 +405,11 @@
       }
       if (action === "notice" || action === "inspect" || action === "egress") state.evidence = key;
       if (action === "inspect") state.inspected = true;
-      if (action === "cabinet") state.gear = key;
+      if (action === "cabinet") {
+        state.gear = key;
+        // An earlier look from the table doesn't use the view from the cabinet.
+        if (state.version >= 10 && key === "k") state.inspected = false;
+      }
       if (action === "coverPan") {
         if (key === "covered") state.response = "lidSaved";
         else minimumAge = fire.hood;
@@ -461,7 +478,12 @@
     // Stepping up to a still-lit hob reveals it before time is charged. The
     // player can turn it off immediately, or linger on that same field screen.
     if (exposed && fireExposed(state) && (state.meal !== "stove" || action === "watchPan")) advanceFire(state, Math.max(cost, minimumAge - state.fireAge), state.turn);
-    if (state.version >= 8 && action === "cabinet") state.history.at(-1).description += " " + kitchenFromCabinet(state);
+    if (state.version >= 8 && action === "cabinet") {
+      const sight = state.version >= 10 && state.gear === "k" && state.response === "hoodVisible"
+        ? "소화기를 꺼내는 사이 불꽃이 팬을 넘어 후드 아랫면에 옮겨붙었다. 바로 옆 현관까지 바닥이 보인다."
+        : kitchenFromCabinet(state);
+      state.history.at(-1).description += " " + sight;
+    }
     return true;
   }
 
@@ -479,7 +501,7 @@
       if (saved.turn === 0) return begin();
       return saved.turn === 1 ? { id, version: 1, turn: 1 } : null;
     }
-    const maxSteps = { 2: 6, 3: 7, 4: 10, 5: 16, 6: 16, 7: 32, 8: 32, 9: 40 };
+    const maxSteps = { 2: 6, 3: 7, 4: 10, 5: 16, 6: 16, 7: 32, 8: 32, 9: 40, 10: 40 };
     if (!Number.isInteger(saved.version) || !Object.hasOwn(maxSteps, saved.version) || !Array.isArray(saved.steps) ||
         saved.steps.length > maxSteps[saved.version] || typeof saved.review !== "boolean") return null;
     if (saved.start !== undefined && (saved.version < 5 || saved.start !== "fire")) return null;
@@ -517,10 +539,10 @@
     }
     // Preserve completed endings, calls and rescue rolls made with the old rules.
     if (run.version === 8 && !state.finished && !steps.some(step => step.action === "call119")) {
-      const upgraded = { ...run, version };
-      const current = replay(upgraded);
-      if (current && (!run.pending || available(current).includes(run.pending))) return upgraded;
+      return restore({ ...run, version: 9 }) || run;
     }
+    // A cabinet look already rolled at a cost of one turn keeps that turn and fire stage.
+    if (run.version === 9) return restore({ ...run, version }) || run;
     return run;
   }
 
@@ -610,19 +632,24 @@
     const [file, alt] = scenes[scene];
     const automatic = allowed.length === 1 && ["alarm", "notice", "spread"].includes(allowed[0]) ? allowed[0] : null;
     const choices = run.review || run.pending ? [] : allowed;
+    const lastAction = state.history.at(-1)?.action;
+    const equipmentCheck = state.version >= 8 && state.gear === "k" && (lastAction === "cabinet" || lastAction === "inspect");
+    const resultChoices = run.review && (equipmentCheck || (lastAction === "recall" && state.meal === "remembered") ||
+      (lastAction === "checkEntry" && state.response === "entryOpen")) ? allowed : [];
     const chances = {};
     for (const choice of choices) {
       chances[choice] = checkOptions(distribution(choice, state), choice, state).map(({ label, weight }) => ({ label, weight }));
     }
     const places = { dinner: "403호 식탁", phone: "403호 식탁", hob: "403호 주방", panLid: "403호 주방", lidOn: "403호 주방", contained: "403호 주방", corridor: "4층 공용 복도", blocked: state.version < 6 ? "403호 현관 앞" : "403호 거실", refuge: "발코니 대피공간", refugeSmoke: "발코니 대피공간" };
     const pending = run.pending ? { action: run.pending, title: checkTitle(run.pending, state),
-      cost: run.pending === "notice" && state.version === 2 ? 0 : actions[run.pending].cost,
+      cost: actionCost(run.pending, state),
       turn: state.turn, hint: beforeRoll(run.pending, state), options: checkOptions(distribution(run.pending, state), run.pending, state), cancelable: allowed.length > 1 || state.finished } : null;
     const description = scene === "extinguisher" ? "주방용 소화기의 손잡이를 쥐고 있다. " + kitchenFromCabinet(state) : observe(state);
+    const clockKind = fireExposed(state) ? (state.evidence === "fire" ? "fire" : "scene") : null;
     return { ...state, scene, image: asset + file, alt, description,
       place: places[scene] || "403호 거실", endingTitle: response[state.response]?.ending || (state.meal === "peaceful" ? "평화로운 저녁" : "튜토리얼 완료"),
       sound: asset + (scene === "corridor" ? "gallery.wav" : "kitchen.wav"),
-      choices, chances, automatic, pending, clockRunning: !run.review && !run.pending && fieldClockRuns(state) };
+      choices, chances, resultChoices, automatic, pending, clockKind, clockRunning: !run.review && !run.pending && fieldClockRuns(state) };
   }
 
   function prepare(run, action) {
@@ -676,5 +703,5 @@
     return true;
   }
 
-  globalThis.Apartment403 = { id, version, clockInterval, actions, actionLabel, begin, restore, view, prepare, cancelCheck, act, acknowledge, elapse };
+  globalThis.Apartment403 = { id, version, clockInterval, actions, actionLabel, actionCost, begin, restore, view, prepare, cancelCheck, act, acknowledge, elapse };
 })();

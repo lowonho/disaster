@@ -82,6 +82,21 @@ i[data-icon] { display: inline-block; width: 1.1em; height: 1.1em; flex: none; }
 .location h2 { margin-top: .22em; font-size: clamp(19px, 3.25cqw, 60px); line-height: 1.14; font-weight: 750; letter-spacing: -.065em; }
 .location h2:focus, .ending h3:focus { outline: none; }
 .field-tools { display: flex; align-items: center; gap: clamp(4px, .65cqw, 14px); pointer-events: auto; }
+.field-clock {
+  --clock-color: #d6d5bb;
+  flex: none; display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 3px .7em;
+  min-width: clamp(88px, 10cqw, 154px); padding: .33em .65em .42em;
+  border: 1px solid var(--edge); border-radius: 4px; background: var(--glass);
+  font-size: clamp(12px, 1.15cqw, 18px); font-weight: 650; line-height: 1.15; white-space: nowrap;
+}
+.field-clock[data-kind="fire"] { --clock-color: #f3c180; }
+.field-clock[data-kind="fire"].clock-soon { --clock-color: #ffa28b; }
+.field-clock[data-paused] { --clock-color: #b4c0b5; color: var(--muted); }
+#clock-seconds { min-width: 2.3em; text-align: right; color: var(--clock-color); font-size: 1.18em; font-variant-numeric: tabular-nums; }
+.clock-track { grid-column: 1 / -1; height: 4px; overflow: hidden; border-radius: 2px; background: #566158; }
+.clock-track span { display: block; height: 100%; background: var(--clock-color); transform-origin: left; }
+.check-head .field-clock, .dialog-head .field-clock { margin-inline-start: auto; min-width: 88px; font-size: 12px; }
+.check-head .icon-button, .dialog-head .icon-button { flex: none; }
 .turn-counter {
   display: inline-flex; align-items: center; justify-content: center; min-width: 3.75em; min-height: 40px;
   padding: .38em .7em; border: 1px solid var(--edge); border-radius: 4px; background: var(--glass);
@@ -165,7 +180,8 @@ noscript { position: fixed; inset: auto 0 0; padding: 12px; background: #151e18;
 @container (max-width: 450px) {
   .location p { font-size: 10px; }
   .field-tools { gap: 4px; }
-  .field-head { top: 4%; }
+  .field-head { top: 3%; gap: 5px; }
+  .field-tools .field-clock { min-width: 0; column-gap: 4px; padding: 3px 5px 4px; }
   .ending .utility-button { padding: .45em .6em; }
 }
 @media (max-width: 640px) and (orientation: portrait) {
@@ -283,6 +299,9 @@ noscript { position: fixed; inset: auto 0 0; padding: 12px; background: #151e18;
   .check-dialog { padding: 12px 16px 16px; }
   .check-body { gap: 9px; }
   .wheel-key li { font-size: 13px; }
+  .check-head, .dialog-head { gap: 6px; }
+  .check-head .field-clock, .dialog-head .field-clock { min-width: 0; column-gap: 4px; padding-inline: 5px; }
+  .check-head:has(.field-clock:not([hidden])) .check-kicker::before { display: none; }
 }
 @media (max-height: 480px) and (min-width: 470px) {
   .check-dialog[open] { width: min(596px, calc(100% - 20px)); height: min(18rem, calc(100% - 16px)); margin: auto; grid-template-columns: 1.3fr 1fr; grid-template-rows: auto auto minmax(max-content, 1fr) auto; column-gap: 19px; padding: 10px 16px 14px; }
@@ -324,6 +343,10 @@ noscript { position: fixed; inset: auto 0 0; padding: 12px; background: #151e18;
       <header class="field-head">
         <div class="location"><p>해솔아파트 102동</p><h2 id="current-place" tabindex="-1">403호 식탁</h2></div>
         <div class="field-tools">
+          <div class="field-clock" id="field-clock" role="timer" aria-live="off" hidden>
+            <span id="clock-caption"></span><strong id="clock-seconds"></strong>
+            <span class="clock-track" aria-hidden="true"><span id="clock-fill"></span></span>
+          </div>
           <span class="turn-counter" id="turn-counter" aria-label="경과 0턴">0턴</span>
           <button class="icon-button" id="game-menu" type="button" aria-label="게임 메뉴" aria-haspopup="dialog"><i data-icon="menu"></i></button>
         </div>
@@ -359,6 +382,7 @@ noscript { position: fixed; inset: auto 0 0; padding: 12px; background: #151e18;
     <div class="check-controls">
       <button class="primary-button check-next" id="check-roll" type="button"><span>룰렛 돌리기</span><i data-icon="restart"></i></button>
       <button class="primary-button check-next" id="check-next" type="button" hidden disabled><span>현장으로</span><i data-icon="next"></i></button>
+      <button class="secondary-button check-next" id="check-alternate" type="button" hidden disabled><span></span><i data-icon="next"></i></button>
       <button class="text-button reconsider" id="check-back" type="button" hidden>다른 행동 고르기</button>
     </div>
   </dialog>
@@ -454,7 +478,7 @@ document.querySelectorAll("[data-preview-art]").forEach(i => i.src = previewFile
   "use strict";
 
   const id = "apartment-403";
-  const version = 9;
+  const version = 10;
   const clockInterval = 14000;
   const fire = { pan: 2, smoke: 5, hood: 6, doorway: 8, blocked: 10 };
 
@@ -735,6 +759,11 @@ document.querySelectorAll("[data-preview-art]").forEach(i => i.src = previewFile
 
   function sceneLine(action, key, state) {
     if (key === "located") return contactLine(state, "voice");
+    if (state.version >= 10 && action === "inspect" && state.gear === "k") {
+      if (key === "fire") return "냉장고 옆으로 팬 가장자리가 보인다. 불꽃은 아직 팬 안에서만 일렁인다.";
+      if (key === "smoke") return "수납장 앞에서 돌아봐도 연기가 팬을 가린다. 어디에 불이 붙었는지 보이지 않는다. 옆에는 현관문이 있다.";
+      return "소화기를 쥔 채 주방 쪽을 본다. 탄 냄새는 나는데 불꽃은 보이지 않는다.";
+    }
     if (state.version >= 9 && action === "control" && key === "out") return "소화약제가 팬을 덮고 불꽃이 사라진다. 조리대 앞쪽의 인덕션 전원을 끈다.";
     if (state.version >= 9 && state.contact !== "voice") {
       if (key === "delayed") return (state.contact === "text" ? "119에서 진입이 늦어진다는 답장이 온다." : "방화문은 여전히 닫혀 있다.") + " 문틀 아래로 한 줄기 연기가 스민다.";
@@ -784,7 +813,14 @@ document.querySelectorAll("[data-preview-art]").forEach(i => i.src = previewFile
     return actions[action].label;
   }
 
+  function actionCost(action, state) {
+    if (state.version >= 10 && action === "inspect" && state.gear === "k") return 0;
+    if (state.version === 2 && action === "notice") return 0;
+    return actions[action].cost;
+  }
+
   function checkTitle(action, state) {
+    if (state.version >= 10 && action === "inspect" && state.gear === "k") return "여기서 불꽃이 보일까?";
     if (state.version >= 8 && action === "cabinet") return "수납장에 주방용 소화기가 있을까?";
     return action === "alarm" && holdingPhone(state) ? "휴대폰 너머로 무슨 소리가 들릴까?" : actions[action].title;
   }
@@ -802,6 +838,7 @@ document.querySelectorAll("[data-preview-art]").forEach(i => i.src = previewFile
 
   function beforeRoll(action, state) {
     if (action === "recall") return "만두를 접시에 옮기던 순간부터 찬찬히 되짚어 본다.";
+    if (state.version >= 10 && action === "inspect" && state.gear === "k") return "현관 옆 수납장 앞에 서 있다. 소화기를 쥐고 조리대 쪽으로 고개를 돌린다.";
     if (action === "coverPan") return "팬에 맞는 금속 뚜껑의 손잡이가 이쪽을 향해 있다. 불꽃은 아직 팬 안에서만 일렁인다.";
     if (action === "call119") return "통화가 연결됐다. “119입니다. 지금 어디에 계세요?” 숨을 고르고 입을 연다.";
     if (action === "control") return "손가락에 소화기의 차가운 손잡이가 닿는다. " + kitchenFromCabinet(state);
@@ -824,7 +861,7 @@ document.querySelectorAll("[data-preview-art]").forEach(i => i.src = previewFile
     const exposed = fireExposed(state);
     let minimumAge = 0;
     const weights = distribution(action, state);
-    const cost = action === "notice" && state.version === 2 ? 0 : actions[action].cost;
+    const cost = actionCost(action, state);
     if (weights.length) {
       if (!Number.isInteger(roll) || roll < 1 || roll > 100) return false;
       const title = checkTitle(action, state);
@@ -844,7 +881,11 @@ document.querySelectorAll("[data-preview-art]").forEach(i => i.src = previewFile
       }
       if (action === "notice" || action === "inspect" || action === "egress") state.evidence = key;
       if (action === "inspect") state.inspected = true;
-      if (action === "cabinet") state.gear = key;
+      if (action === "cabinet") {
+        state.gear = key;
+        // An earlier look from the table doesn't use the view from the cabinet.
+        if (state.version >= 10 && key === "k") state.inspected = false;
+      }
       if (action === "coverPan") {
         if (key === "covered") state.response = "lidSaved";
         else minimumAge = fire.hood;
@@ -913,7 +954,12 @@ document.querySelectorAll("[data-preview-art]").forEach(i => i.src = previewFile
     // Stepping up to a still-lit hob reveals it before time is charged. The
     // player can turn it off immediately, or linger on that same field screen.
     if (exposed && fireExposed(state) && (state.meal !== "stove" || action === "watchPan")) advanceFire(state, Math.max(cost, minimumAge - state.fireAge), state.turn);
-    if (state.version >= 8 && action === "cabinet") state.history.at(-1).description += " " + kitchenFromCabinet(state);
+    if (state.version >= 8 && action === "cabinet") {
+      const sight = state.version >= 10 && state.gear === "k" && state.response === "hoodVisible"
+        ? "소화기를 꺼내는 사이 불꽃이 팬을 넘어 후드 아랫면에 옮겨붙었다. 바로 옆 현관까지 바닥이 보인다."
+        : kitchenFromCabinet(state);
+      state.history.at(-1).description += " " + sight;
+    }
     return true;
   }
 
@@ -931,7 +977,7 @@ document.querySelectorAll("[data-preview-art]").forEach(i => i.src = previewFile
       if (saved.turn === 0) return begin();
       return saved.turn === 1 ? { id, version: 1, turn: 1 } : null;
     }
-    const maxSteps = { 2: 6, 3: 7, 4: 10, 5: 16, 6: 16, 7: 32, 8: 32, 9: 40 };
+    const maxSteps = { 2: 6, 3: 7, 4: 10, 5: 16, 6: 16, 7: 32, 8: 32, 9: 40, 10: 40 };
     if (!Number.isInteger(saved.version) || !Object.hasOwn(maxSteps, saved.version) || !Array.isArray(saved.steps) ||
         saved.steps.length > maxSteps[saved.version] || typeof saved.review !== "boolean") return null;
     if (saved.start !== undefined && (saved.version < 5 || saved.start !== "fire")) return null;
@@ -969,10 +1015,10 @@ document.querySelectorAll("[data-preview-art]").forEach(i => i.src = previewFile
     }
     // Preserve completed endings, calls and rescue rolls made with the old rules.
     if (run.version === 8 && !state.finished && !steps.some(step => step.action === "call119")) {
-      const upgraded = { ...run, version };
-      const current = replay(upgraded);
-      if (current && (!run.pending || available(current).includes(run.pending))) return upgraded;
+      return restore({ ...run, version: 9 }) || run;
     }
+    // A cabinet look already rolled at a cost of one turn keeps that turn and fire stage.
+    if (run.version === 9) return restore({ ...run, version }) || run;
     return run;
   }
 
@@ -1062,19 +1108,24 @@ document.querySelectorAll("[data-preview-art]").forEach(i => i.src = previewFile
     const [file, alt] = scenes[scene];
     const automatic = allowed.length === 1 && ["alarm", "notice", "spread"].includes(allowed[0]) ? allowed[0] : null;
     const choices = run.review || run.pending ? [] : allowed;
+    const lastAction = state.history.at(-1)?.action;
+    const equipmentCheck = state.version >= 8 && state.gear === "k" && (lastAction === "cabinet" || lastAction === "inspect");
+    const resultChoices = run.review && (equipmentCheck || (lastAction === "recall" && state.meal === "remembered") ||
+      (lastAction === "checkEntry" && state.response === "entryOpen")) ? allowed : [];
     const chances = {};
     for (const choice of choices) {
       chances[choice] = checkOptions(distribution(choice, state), choice, state).map(({ label, weight }) => ({ label, weight }));
     }
     const places = { dinner: "403호 식탁", phone: "403호 식탁", hob: "403호 주방", panLid: "403호 주방", lidOn: "403호 주방", contained: "403호 주방", corridor: "4층 공용 복도", blocked: state.version < 6 ? "403호 현관 앞" : "403호 거실", refuge: "발코니 대피공간", refugeSmoke: "발코니 대피공간" };
     const pending = run.pending ? { action: run.pending, title: checkTitle(run.pending, state),
-      cost: run.pending === "notice" && state.version === 2 ? 0 : actions[run.pending].cost,
+      cost: actionCost(run.pending, state),
       turn: state.turn, hint: beforeRoll(run.pending, state), options: checkOptions(distribution(run.pending, state), run.pending, state), cancelable: allowed.length > 1 || state.finished } : null;
     const description = scene === "extinguisher" ? "주방용 소화기의 손잡이를 쥐고 있다. " + kitchenFromCabinet(state) : observe(state);
+    const clockKind = fireExposed(state) ? (state.evidence === "fire" ? "fire" : "scene") : null;
     return { ...state, scene, image: previewFiles.get(file), alt, description,
       place: places[scene] || "403호 거실", endingTitle: response[state.response]?.ending || (state.meal === "peaceful" ? "평화로운 저녁" : "튜토리얼 완료"),
       sound: previewFiles.get(scene === "corridor" ? "gallery.wav" : "kitchen.wav"),
-      choices, chances, automatic, pending, clockRunning: !run.review && !run.pending && fieldClockRuns(state) };
+      choices, chances, resultChoices, automatic, pending, clockKind, clockRunning: !run.review && !run.pending && fieldClockRuns(state) };
   }
 
   function prepare(run, action) {
@@ -1128,7 +1179,7 @@ document.querySelectorAll("[data-preview-art]").forEach(i => i.src = previewFile
     return true;
   }
 
-  globalThis.Apartment403 = { id, version, clockInterval, actions, actionLabel, begin, restore, view, prepare, cancelCheck, act, acknowledge, elapse };
+  globalThis.Apartment403 = { id, version, clockInterval, actions, actionLabel, actionCost, begin, restore, view, prepare, cancelCheck, act, acknowledge, elapse };
 })();
 </script>
 <script>(() => {
@@ -1454,6 +1505,7 @@ document.querySelectorAll("[data-preview-art]").forEach(i => i.src = previewFile
   const rollButton = byId("check-roll");
   const reconsider = byId("check-back");
   const next = byId("check-next");
+  const alternate = byId("check-alternate");
   const wheel = byId("wheel");
   const pointer = check.querySelector(".wheel-pointer");
   const pegCount = 10;
@@ -1462,6 +1514,10 @@ document.querySelectorAll("[data-preview-art]").forEach(i => i.src = previewFile
   const newGame = byId("new-game");
   const resume = byId("continue-game");
   const dialog = byId("game-dialog");
+  const fieldClock = byId("field-clock");
+  const clockCaption = byId("clock-caption");
+  const clockSeconds = byId("clock-seconds");
+  const clockFill = byId("clock-fill");
   const ambience = byId("ambience");
   const sound = byId("sound-option");
   const picker = byId("file-input");
@@ -1553,9 +1609,10 @@ document.querySelectorAll("[data-preview-art]").forEach(i => i.src = previewFile
   function refreshMenu() {
     const record = run || storage.readTutorial();
     const visible = record && episode.view(spin && run ? { ...record, steps: record.steps.slice(0, -1) } : record);
+    showFieldClock(run ? visible.clockKind : null);
     byId("dialog-title").textContent = run ? "게임 메뉴" : "환경 설정";
     byId("menu-place").hidden = !record;
-    byId("menu-place").textContent = record ? describe(record, visible) + (run?.version >= 7 && !visible.finished ? " · 현장 시간 일시정지" : "") : "";
+    byId("menu-place").textContent = record ? describe(record, visible) : "";
     byId("save-file").hidden = !record;
     byId("menu-home").hidden = !run;
     sound.checked = soundOn;
@@ -1576,6 +1633,7 @@ document.querySelectorAll("[data-preview-art]").forEach(i => i.src = previewFile
     const image = byId("scene-image"), buttons = byId("field-actions");
     const focusedAction = document.activeElement?.dataset.action;
     const previousLine = byId("scene-description").textContent;
+    showFieldClock(state.clockKind);
     place.textContent = state.place;
     counter.textContent = state.turn + "턴";
     counter.setAttribute("aria-label", "경과 " + state.turn + "턴");
@@ -1601,7 +1659,7 @@ document.querySelectorAll("[data-preview-art]").forEach(i => i.src = previewFile
       if (key === "leave") button.id = "leave-home";
       const label = document.createElement("strong"), cost = document.createElement("small");
       label.textContent = episode.actionLabel(key, state);
-      cost.textContent = key === "recall" ? "기억 판정" : action.cost + "턴";
+      cost.textContent = key === "recall" ? "기억 판정" : episode.actionCost(key, state) + "턴";
       button.append(art.icon(action.icon), label, cost);
       buttons.append(button);
     }
@@ -1711,6 +1769,9 @@ document.querySelectorAll("[data-preview-art]").forEach(i => i.src = previewFile
     next.hidden = preparing;
     next.disabled = true;
     next.dataset.action = "";
+    alternate.hidden = true;
+    alternate.disabled = true;
+    alternate.dataset.action = "";
     byId("spoken-verdict").textContent = "";
     byId("wheel-verdict").textContent = preparing ? "준비" : "···";
     byId("result-label").textContent = preparing ? "" : "판정 중…";
@@ -1723,16 +1784,13 @@ document.querySelectorAll("[data-preview-art]").forEach(i => i.src = previewFile
     }
     const stop = angleAtPointer(entry.roll);
     let nextLabel = "다음 행동 고르기";
-    let nextAction = "";
-    if (entry.action === "recall" && state.meal === "remembered") nextAction = "switchOff";
-    if (entry.action === "checkEntry" && state.response === "entryOpen") nextAction = "leave";
-    if (nextAction) nextLabel = episode.actions[nextAction].label;
-    if (entry.action === "cabinet" && state.scene === "extinguisher") nextLabel = "소화기를 들고 주방을 본다";
+    const [nextAction, otherAction] = state.resultChoices;
     if (state.automatic === "notice") nextLabel = "주방 쪽을 돌아본다";
     if (state.automatic === "spread") nextLabel = "고개를 들어 주방을 본다";
     if (state.response === "blocked") nextLabel = state.version >= 6 ? "대피공간 쪽을 본다" : "현관에서 물러난다";
     if (state.response === "contained") nextLabel = "주방을 돌아본다";
     if (state.finished) nextLabel = state.version >= 5 ? "결말 보기" : "4층 공용 복도로";
+    if (nextAction) nextLabel = episode.actionLabel(nextAction, state);
     next.querySelector("span").textContent = "다음";
 
     function settle() {
@@ -1745,8 +1803,15 @@ document.querySelectorAll("[data-preview-art]").forEach(i => i.src = previewFile
       byId("result-description").textContent = entry.description;
       verdictItems.get(entry.result.verdict).setAttribute("aria-current", "true");
       next.querySelector("span").textContent = nextLabel;
-      next.dataset.action = nextAction;
+      next.dataset.action = nextAction || "";
       next.disabled = false;
+      if (otherAction) {
+        reconsider.hidden = true;
+        alternate.querySelector("span").textContent = episode.actionLabel(otherAction, state);
+        alternate.dataset.action = otherAction;
+        alternate.hidden = false;
+        alternate.disabled = false;
+      }
       if (dialog.open) refreshMenu();
       else if (document.activeElement !== byId("check-menu")) next.focus({ preventScroll: true });
       if (animate && (entry.result.key === "ringing" || entry.lateAlarm)) playAlarm();
@@ -1763,6 +1828,34 @@ document.querySelectorAll("[data-preview-art]").forEach(i => i.src = previewFile
       stopSpin();
       settle();
     }, () => {});
+  }
+
+  function remainingFieldMs() {
+    const liveMs = fieldStarted === null ? 0 : Math.floor(performance.now()) - fieldStarted;
+    return Math.max(0, episode.clockInterval - run.clockMs - liveMs);
+  }
+
+  function paintFieldTime(remaining) {
+    const text = Math.ceil(remaining / 1000) + "초";
+    if (clockSeconds.textContent !== text) clockSeconds.textContent = text;
+    clockFill.style.transform = "scaleX(" + remaining / episode.clockInterval + ")";
+    fieldClock.classList.toggle("clock-soon", fieldStarted !== null && remaining <= 3000);
+  }
+
+  function showFieldClock(kind = fieldClock.dataset.kind) {
+    fieldClock.dataset.kind = kind || "";
+    fieldClock.hidden = !run || !kind;
+    if (fieldClock.hidden) return;
+    const anchor = dialog.open ? dialog.querySelector(".dialog-head button")
+      : run.pending || run.review ? byId("check-menu") : byId("turn-counter");
+    if (fieldClock.nextElementSibling !== anchor) anchor.before(fieldClock);
+    const paused = fieldStarted === null;
+    fieldClock.toggleAttribute("data-paused", paused);
+    const caption = kind === "fire" ? "화재 진행" : "현장 시간";
+    clockCaption.textContent = paused ? "일시정지" : caption;
+    fieldClock.title = (kind === "fire" ? "다음 화재 진행" : "다음 현장 진행") + "까지 남은 시간" + (paused ? " · 일시정지" : "");
+    fieldClock.setAttribute("aria-label", fieldClock.title);
+    paintFieldTime(remainingFieldMs());
   }
 
   // Only foreground field time is chargeable. Save the partial interval before
@@ -1782,15 +1875,26 @@ document.querySelectorAll("[data-preview-art]").forEach(i => i.src = previewFile
     return previousSteps !== run.steps.length;
   }
 
+  function tickFieldClock() {
+    if (fieldStarted === null) return;
+    const remaining = remainingFieldMs();
+    if (remaining > 0) {
+      paintFieldTime(remaining);
+      fieldTimer = setTimeout(tickFieldClock, Math.min(100, remaining));
+      return;
+    }
+    if (!currentRecord()) return;
+    if (settleFieldTime()) present(false);
+    else resumeFieldTime();
+  }
+
   function resumeFieldTime(state) {
-    if (!run || fieldStarted !== null || check.open || dialog.open || document.hidden || !document.hasFocus()) return;
-    if (!(state || episode.view(run)).clockRunning) return;
-    fieldStarted = Math.floor(performance.now());
-    fieldTimer = setTimeout(() => {
-      if (!currentRecord()) return;
-      if (settleFieldTime()) present(false);
-      else resumeFieldTime();
-    }, episode.clockInterval - run.clockMs);
+    if (run && fieldStarted === null && !check.open && !dialog.open && !document.hidden && document.hasFocus() &&
+        (state || episode.view(run)).clockRunning) {
+      fieldStarted = Math.floor(performance.now());
+      tickFieldClock();
+    }
+    showFieldClock();
   }
 
   function present(focus = true) {
@@ -1845,6 +1949,7 @@ document.querySelectorAll("[data-preview-art]").forEach(i => i.src = previewFile
     if (dialog.open) dialog.close();
     if (check.open) check.close();
     run = null;
+    showFieldClock(null);
     syncAmbience();
     game.hidden = true;
     title.hidden = false;
@@ -1862,10 +1967,10 @@ document.querySelectorAll("[data-preview-art]").forEach(i => i.src = previewFile
   function showMenu() {
     if (settleFieldTime()) presentAfterMenu = true;
     clearPreview();
-    refreshMenu();
     menuStatus.textContent = storage.canSave() ? "" : "현재 창에만 저장됐습니다. 세이브 파일로 진행을 보관할 수 있습니다.";
     byId("check-log").open = false;
     dialog.showModal();
+    refreshMenu();
   }
 
   async function previewFile() {
@@ -1904,13 +2009,16 @@ document.querySelectorAll("[data-preview-art]").forEach(i => i.src = previewFile
     const button = event.target.closest("button[data-action]");
     if (button && !dialog.open && !check.open) takeAction(button.dataset.action);
   });
-  next.addEventListener("click", event => {
-    if (event.detail > 1 || next.disabled || dialog.open || !currentRecord() || !episode.acknowledge(run)) return;
-    next.disabled = true;
-    if (next.dataset.action) episode.act(run, next.dataset.action);
+  function chooseAfterResult(event) {
+    const button = event.currentTarget;
+    if (event.detail > 1 || button.disabled || dialog.open || !currentRecord() || !episode.acknowledge(run)) return;
+    const action = button.dataset.action;
+    if (action && !episode.prepare(run, action)) episode.act(run, action);
     storage.saveTutorial(run);
     present();
-  });
+  }
+  next.addEventListener("click", chooseAfterResult);
+  alternate.addEventListener("click", chooseAfterResult);
   rollButton.addEventListener("click", event => {
     if (!run?.pending || event.detail > 1 || rollButton.disabled || dialog.open || !currentRecord()) return;
     if (!episode.act(run, run.pending)) return;
@@ -1977,7 +2085,10 @@ document.querySelectorAll("[data-preview-art]").forEach(i => i.src = previewFile
     } else resumeFieldTime();
   });
   function pauseFieldTime() {
-    if (settleFieldTime()) presentAfterMenu = true;
+    if (settleFieldTime()) {
+      presentAfterMenu = true;
+      showFieldClock(episode.view(run).clockKind);
+    } else showFieldClock();
   }
   function returnToField() {
     if (!run || document.hidden || dialog.open || !document.hasFocus() || !currentRecord()) return;
